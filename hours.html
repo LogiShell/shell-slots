@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Часы</title>
+<link rel="stylesheet" href="lsh://kit/kit.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .wd { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+  .wd:first-child { border-top: none; }
+  .wd label.on { display: flex; gap: 8px; align-items: center; flex: 0 0 132px; }
+  .wd .span { display: flex; gap: 8px; align-items: center; color: var(--ink-2); }
+  .wd .off { color: var(--ink-3); }
+  .pair { flex: 1 1 220px; min-width: 0; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Слоты</p>
+  <h1>Часы</h1>
+  <p class="lead">Когда ты вообще готов встречаться. Слоты предлагаются только в это время.</p>
+
+  <section class="surface card" aria-labelledby="h-days">
+    <h2 id="h-days">Рабочие часы</h2>
+    <div id="days"></div>
+    <p class="note" id="problem" role="alert" hidden></p>
+  </section>
+
+  <section class="surface card" aria-labelledby="h-rules">
+    <h2 id="h-rules">Правила</h2>
+    <div class="row">
+      <div class="pair">
+        <label class="l" for="buffer">Пауза до и после встреч</label>
+        <select class="field" id="buffer"></select>
+      </div>
+      <div class="pair">
+        <label class="l" for="notice">Самый ранний слот</label>
+        <select class="field" id="notice"></select>
+      </div>
+    </div>
+    <p class="hint">Всё сохраняется само.</p>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+  const S = Slots;
+  const $ = (id) => document.getElementById(id);
+  const ORDER = [1, 2, 3, 4, 5, 6, 0]; // the week starts on Monday
+  const NAMES = { 1: 'Понедельник', 2: 'Вторник', 3: 'Среда', 4: 'Четверг', 5: 'Пятница', 6: 'Суббота', 0: 'Воскресенье' };
+  const BUFFERS = [[0, 'Без паузы'], [5, '5 минут'], [10, '10 минут'], [15, '15 минут'], [30, '30 минут']];
+  const NOTICES = [[0, 'Хоть сейчас'], [1, 'Через час'], [2, 'Через 2 часа'], [4, 'Через 4 часа'], [24, 'Через сутки']];
+
+  function change(patch) {
+    const s = S.settings();
+    patch(s);
+    S.saveSettings(s);
+    render();
+    S.toast('Сохранено');
+  }
+
+  function render() {
+    const s = S.settings();
+    const active = document.activeElement && document.activeElement.id;
+    const wrong = [];
+    $('days').replaceChildren(...ORDER.map((i) => {
+      const day = s.days[i];
+      if (day.on && S.toMin(day.to) <= S.toMin(day.from)) wrong.push(NAMES[i]);
+      const time = (field, label) => S.el('input', {
+        class: 'field', type: 'time', step: '900', id: `${field}-${i}`, value: day[field], 'aria-label': `${NAMES[i]}, ${label}`,
+        onchange: (ev) => { if (ev.target.value) change((x) => { x.days[i][field] = ev.target.value; }); },
+      });
+      return S.el('div', { class: 'wd' },
+        S.el('label', { class: 'on' },
+          S.el('input', { type: 'checkbox', id: `on-${i}`, checked: day.on, onchange: (ev) => change((x) => { x.days[i].on = ev.target.checked; }) }),
+          NAMES[i]),
+        day.on
+          ? S.el('div', { class: 'span' }, 'с', time('from', 'начало'), 'до', time('to', 'конец'))
+          : S.el('span', { class: 'off', text: 'выходной' }));
+    }));
+    $('problem').hidden = !wrong.length;
+    $('problem').textContent = wrong.length ? `Конец раньше начала: ${wrong.join(', ').toLowerCase()}. В эти дни слотов не будет.` : '';
+
+    const fill = (select, options, value) => {
+      select.replaceChildren(...options.map(([v, text]) => S.el('option', { value: String(v), text })));
+      select.value = String(value);
+    };
+    fill($('buffer'), BUFFERS, s.buffer);
+    fill($('notice'), NOTICES, s.notice);
+    if (active && $(active)) $(active).focus();
+  }
+
+  $('buffer').onchange = () => change((x) => { x.buffer = Number($('buffer').value); });
+  $('notice').onchange = () => change((x) => { x.notice = Number($('notice').value); });
+  S.onChange(() => { if (!document.activeElement || document.activeElement === document.body) render(); });
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+// Shared part of the Slots tools: what is kept, how free time is counted, how the text to send is written.
+// Everything the person enters lives in localStorage under "slots.*": per shell, in their own browser.
+(() => {
+  const P = 'slots.';
+  const pad = (n) => String(n).padStart(2, '0');
+
+  // ---- time ---------------------------------------------------------------------------------------------------
+  // A day is a key "YYYY-MM-DD" in the person's own zone; a time is minutes from midnight.
+  const toMin = (s) => { const [h, m] = String(s).split(':').map(Number); return h * 60 + (m || 0); };
+  const fromMin = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+  const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const keyDate = (key, min = 0) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d, Math.floor(min / 60), min % 60);
+  };
+  const addDays = (key, n) => { const d = keyDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
+  const slotDate = (slot) => { const [key, time] = slot.split('T'); return keyDate(key, toMin(time)); };
+
+  // ---- settings -------------------------------------------------------------------------------------------------
+  const workday = (on) => ({ on, from: '10:00', to: '18:00' });
+  const DEFAULTS = {
+    days: { 0: workday(false), 1: workday(true), 2: workday(true), 3: workday(true), 4: workday(true), 5: workday(true), 6: workday(false) },
+    duration: 30, // minutes of one meeting
+    buffer: 0,    // minutes kept free around a busy time
+    notice: 2,    // hours from now before the first slot offered
+    lang: 'en',   // language of the text to send
+  };
+  function withDefaults(stored) {
+    const s = { ...DEFAULTS, ...(stored || {}) };
+    s.days = {};
+    for (let i = 0; i < 7; i++) s.days[i] = { ...DEFAULTS.days[i], ...((stored && stored.days && stored.days[i]) || {}) };
+    return s;
+  }
+
+  // ---- free time ------------------------------------------------------------------------------------------------
+  /** Busy stretches of one day as [from, to] in minutes. A weekly one repeats on its weekday from its date on. */
+  function busyOn(key, busy) {
+    const weekday = keyDate(key).getDay();
+    return busy
+      .filter((b) => b.date === key || (b.weekly && b.date <= key && keyDate(b.date).getDay() === weekday))
+      .map((b) => [toMin(b.from), toMin(b.to)])
+      .filter(([a, b]) => b > a);
+  }
+
+  /** Start times (minutes) on that day when a meeting of settings.duration fits. */
+  function freeStarts(key, settings, busy, now) {
+    const day = settings.days[keyDate(key).getDay()];
+    if (!day || !day.on) return [];
+    const from = toMin(day.from), to = toMin(day.to), len = settings.duration;
+    const step = len <= 15 ? 15 : 30;
+    const earliest = now.getTime() + settings.notice * 3600e3;
+    const taken = busyOn(key, busy);
+    const out = [];
+    for (let t = from; t + len <= to; t += step) {
+      if (keyDate(key, t).getTime() < earliest) continue;
+      if (taken.some(([a, b]) => t < b + settings.buffer && t + len > a - settings.buffer)) continue;
+      out.push(t);
+    }
+    return out;
+  }
+
+  // ---- the text to send -----------------------------------------------------------------------------------------
+  const validZone = (tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return !!tz; } catch { return false; } };
+  const ownZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  function zoneLabel(tz, at) {
+    const city = tz.split('/').pop().replace(/_/g, ' ');
+    let offset = '';
+    try {
+      offset = new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'shortOffset' })
+        .formatToParts(at).find((p) => p.type === 'timeZoneName').value;
+    } catch {}
+    return { city, offset };
+  }
+
+  // "Tue, 15 Dec" in every browser: built from parts, because the joined form differs between engines.
+  function dayText(fmt, d) {
+    const part = (type) => (fmt.formatToParts(d).find((p) => p.type === type) || {}).value || '';
+    return `${part('weekday')}, ${part('day')} ${part('month')}`;
+  }
+
+  /** The message with the chosen slots, written in the zone of the person who will read it. */
+  function message(picked, { lang, tz, duration }) {
+    if (!picked.length) return '';
+    const zone = validZone(tz) ? tz : ownZone();
+    const locale = lang === 'ru' ? 'ru' : 'en-GB';
+    const dates = picked.map(slotDate).sort((a, b) => a - b);
+    const dayFmt = new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' });
+    const keyFmt = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const days = new Map();
+    for (const d of dates) {
+      const k = keyFmt.format(d);
+      if (!days.has(k)) days.set(k, { label: dayText(dayFmt, d), times: [] });
+      days.get(k).times.push(timeFmt.format(d));
+    }
+    const { city, offset } = zoneLabel(zone, dates[0]);
+    const lines = [...days.values()].map((d) => `${d.label}: ${d.times.join(', ')}`);
+    if (lang === 'ru') {
+      return [`Могу в это время (по ${duration} минут, часовой пояс ${city}, ${offset}):`, ...lines, 'Какое удобнее?'].join('\n');
+    }
+    return [`Here are the times that work for me (${duration} min each, ${city} time, ${offset}):`, ...lines, 'Which one suits you?'].join('\n');
+  }
+
+  const core = { toMin, fromMin, dayKey, keyDate, addDays, slotDate, DEFAULTS, withDefaults, busyOn, freeStarts, validZone, ownZone, message };
+  globalThis.Slots = core;
+  if (typeof document === 'undefined') return;
+
+  // ---- storage and small DOM helpers ----------------------------------------------------------------------------
+  const read = (k, d) => {
+    try { const v = localStorage.getItem(P + k); return v == null ? d : JSON.parse(v); } catch { return d; }
+  };
+  const write = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch {} };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  function el(tag, props = {}, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v == null) continue;
+      if (k === 'class') n.className = v;
+      else if (k === 'text') n.textContent = v;
+      else if (k.startsWith('on')) n[k] = v;
+      else if (k in n && typeof v !== 'string') n[k] = v;
+      else n.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false) n.append(c);
+    return n;
+  }
+
+  let toastTimer = 0;
+  function toast(text) {
+    let t = document.querySelector('.toast');
+    if (!t) { t = el('div', { class: 'toast', role: 'status' }); document.body.append(t); }
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2400);
+  }
+
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); toast('Скопировано'); return; } catch {}
+    const ta = el('textarea', { style: 'position:fixed;opacity:0' });
+    ta.value = text; document.body.append(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+    toast(ok ? 'Скопировано' : 'Не получилось скопировать. Выдели текст и скопируй вручную.');
+  }
+
+  /** Redraw when another tool of this shell changes the data, or when this tool comes back into view. */
+  function onChange(fn) {
+    addEventListener('storage', () => fn());
+    addEventListener('focus', () => fn());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) fn(); });
+  }
+
+  const open = async (tool) => {
+    try { await window.logishell.tools.open(`slots.${tool}`); } catch { toast('Открой этот инструмент слева.'); }
+  };
+
+  const dayLabel = (key) => new Intl.DateTimeFormat('ru', { weekday: 'short', day: 'numeric', month: 'short' }).format(keyDate(key));
+
+  Object.assign(core, {
+    read, write, uid, el, toast, copy, onChange, open, dayLabel,
+    settings: () => withDefaults(read('settings', null)),
+    saveSettings: (s) => write('settings', s),
+    busy: () => read('busy', []),
+    saveBusy: (list) => write('busy', list),
+    picked: () => read('picked', []),
+    savePicked: (list) => write('picked', list),
+  });
+})();

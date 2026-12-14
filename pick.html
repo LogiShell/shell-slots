@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Слоты</title>
+<link rel="stylesheet" href="lsh://kit/kit.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .day { display: grid; grid-template-columns: 96px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); align-items: start; }
+  .day:first-child { border-top: none; }
+  .day .name { color: var(--ink-2); padding-top: 5px; }
+  .day .none { color: var(--ink-3); padding-top: 5px; }
+  .times { display: flex; flex-wrap: wrap; gap: 6px; }
+  .slot {
+    height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-1);
+    cursor: pointer; font-family: var(--font-mono); font-size: var(--text-sm);
+  }
+  .slot:hover { border-color: var(--border-strong); }
+  .slot[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .range { color: var(--ink-2); }
+  .controls { margin: 0 0 12px; }
+  @media (max-width: 480px) { .day { grid-template-columns: 1fr; gap: 6px; } .day .name { padding-top: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Слоты</p>
+  <h1>Когда я могу</h1>
+  <p class="lead">Нажми на удобное время. Ниже появится готовый текст, его останется отправить.</p>
+
+  <section class="surface card" aria-labelledby="h-free">
+    <h2 id="h-free">Свободное время</h2>
+    <div class="row controls">
+      <div class="row" role="group" aria-label="Длина встречи" id="durations"></div>
+    </div>
+    <div class="row spread controls">
+      <button class="quiet" id="prev" type="button">← Раньше</button>
+      <span class="range" id="range"></span>
+      <button class="quiet" id="next" type="button">Дальше →</button>
+    </div>
+    <div id="days"></div>
+    <p class="hint" id="rule"></p>
+  </section>
+
+  <section class="surface card" aria-labelledby="h-text">
+    <h2 id="h-text">Текст для отправки</h2>
+    <p class="empty" id="empty">Пока ничего не выбрано. Нажми на время выше.</p>
+    <div id="ready" hidden>
+      <div class="row controls">
+        <div class="grow">
+          <label class="l" for="zone">Часовой пояс собеседника</label>
+          <input class="field" id="zone" list="zones" autocomplete="off" spellcheck="false">
+          <datalist id="zones"></datalist>
+        </div>
+        <div>
+          <span class="l" id="l-lang">Язык текста</span>
+          <div class="row" role="group" aria-labelledby="l-lang" id="langs"></div>
+        </div>
+      </div>
+      <textarea class="field" id="text" readonly aria-label="Текст со слотами"></textarea>
+      <p class="hint" id="zonehint"></p>
+      <div class="row" style="margin-top: 12px">
+        <button class="primary" id="copy" type="button">Скопировать</button>
+        <button class="quiet" id="clear" type="button">Сбросить выбор</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="surface card" id="agree" aria-labelledby="h-agree" hidden>
+    <h2 id="h-agree">Договорились?</h2>
+    <form class="row" id="book">
+      <div class="grow">
+        <label class="l" for="which">Время</label>
+        <select class="field" id="which"></select>
+      </div>
+      <div class="grow">
+        <label class="l" for="who">С кем</label>
+        <input class="field" id="who" autocomplete="off" placeholder="Имя или тема">
+      </div>
+      <button class="quiet" style="align-self: flex-end; height: 36px">Записать встречу</button>
+    </form>
+    <p class="hint">Время станет занятым, остальные выбранные слоты освободятся.</p>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+  const S = Slots;
+  const $ = (id) => document.getElementById(id);
+  const DURATIONS = [15, 30, 45, 60];
+  const LANGS = [['en', 'English'], ['ru', 'Русский']];
+  let week = 0; // which seven days are shown, counted from today
+
+  const slotId = (key, min) => `${key}T${S.fromMin(min)}`;
+
+  /** Picks that are still free: time passes, meetings appear, hours change. */
+  function livePicks(cfg, busy, now) {
+    const picked = S.picked();
+    const live = picked.filter((p) => {
+      const [key, time] = p.split('T');
+      return S.freeStarts(key, cfg, busy, now).includes(S.toMin(time));
+    });
+    if (live.length !== picked.length) S.savePicked(live);
+    return live;
+  }
+
+  function renderDays() {
+    const cfg = S.settings(), busy = S.busy(), now = new Date();
+    const picked = new Set(livePicks(cfg, busy, now));
+    const first = S.addDays(S.dayKey(now), week * 7);
+    const keys = Array.from({ length: 7 }, (_, i) => S.addDays(first, i));
+
+    $('durations').replaceChildren(...DURATIONS.map((d) => S.el('button', {
+      class: 'quiet', type: 'button', 'aria-pressed': String(cfg.duration === d), text: `${d} мин`,
+      onclick: () => { S.saveSettings({ ...S.settings(), duration: d }); render(); },
+    })));
+    $('prev').disabled = week === 0;
+    $('next').disabled = week >= 7;
+    $('range').textContent = `с ${S.dayLabel(keys[0])} по ${S.dayLabel(keys[6])}`;
+
+    $('days').replaceChildren(...keys.map((key) => {
+      const free = S.freeStarts(key, cfg, busy, now);
+      const name = S.el('div', { class: 'name', text: S.dayLabel(key) });
+      if (!free.length) {
+        const day = cfg.days[S.keyDate(key).getDay()];
+        return S.el('div', { class: 'day' }, name, S.el('div', { class: 'none', text: day.on ? 'свободного нет' : 'выходной' }));
+      }
+      const times = S.el('div', { class: 'times', role: 'group', 'aria-label': S.dayLabel(key) }, free.map((min) => {
+        const id = slotId(key, min);
+        return S.el('button', {
+          class: 'slot', type: 'button', 'aria-pressed': String(picked.has(id)), text: S.fromMin(min),
+          onclick: (ev) => {
+            const now = new Set(S.picked());
+            now.has(id) ? now.delete(id) : now.add(id);
+            S.savePicked([...now].sort());
+            ev.currentTarget.setAttribute('aria-pressed', String(now.has(id)));
+            renderText();
+          },
+        });
+      }));
+      return S.el('div', { class: 'day' }, name, times);
+    }));
+
+    const pause = cfg.buffer ? `, пауза вокруг встреч ${cfg.buffer} мин` : '';
+    const notice = cfg.notice ? `, не раньше чем через ${cfg.notice} ч` : '';
+    $('rule').textContent = `Время твоё (${S.ownZone()})${pause}${notice}.`;
+  }
+
+  function renderText() {
+    const cfg = S.settings();
+    const picked = S.picked();
+    const any = picked.length > 0;
+    $('empty').hidden = any;
+    $('ready').hidden = !any;
+    $('agree').hidden = !any;
+    if (!any) return;
+
+    const typed = S.read('zone', '');
+    const known = !typed || S.validZone(typed);
+    const zone = typed && known ? typed : S.ownZone();
+    if (document.activeElement !== $('zone')) $('zone').value = typed;
+    $('zone').placeholder = S.ownZone();
+    $('zonehint').textContent = !known
+      ? 'Такого пояса не знаю, пока считаю по твоему. Выбери из списка, например Europe/Berlin.'
+      : zone !== S.ownZone() ? 'Время в тексте уже пересчитано для собеседника.' : 'Собеседник в другом поясе? Укажи его, время пересчитается.';
+
+    $('langs').replaceChildren(...LANGS.map(([id, title]) => S.el('button', {
+      class: 'quiet', type: 'button', 'aria-pressed': String(cfg.lang === id), text: title,
+      onclick: () => { S.saveSettings({ ...S.settings(), lang: id }); renderText(); },
+    })));
+    $('text').value = S.message(picked, { lang: cfg.lang, tz: zone, duration: cfg.duration });
+
+    const chosen = $('which').value;
+    $('which').replaceChildren(...picked.map((p) => {
+      const [key, time] = p.split('T');
+      return S.el('option', { value: p, text: `${S.dayLabel(key)}, ${time}` });
+    }));
+    if (picked.includes(chosen)) $('which').value = chosen;
+  }
+
+  function render() { renderDays(); renderText(); }
+
+  $('prev').onclick = () => { week = Math.max(0, week - 1); renderDays(); };
+  $('next').onclick = () => { week += 1; renderDays(); };
+  $('zone').oninput = () => { S.write('zone', $('zone').value.trim()); renderText(); };
+  $('copy').onclick = () => S.copy($('text').value);
+  $('clear').onclick = () => { S.savePicked([]); render(); };
+  $('book').onsubmit = (ev) => {
+    ev.preventDefault();
+    const slot = $('which').value;
+    if (!slot) return;
+    const [date, from] = slot.split('T');
+    const to = S.fromMin(S.toMin(from) + S.settings().duration);
+    const title = $('who').value.trim() || 'Встреча';
+    S.saveBusy([...S.busy(), { id: S.uid(), date, from, to, title }]);
+    S.savePicked([]);
+    $('who').value = '';
+    render();
+    S.toast(`Записал: ${S.dayLabel(date)}, ${from}. Остальные слоты свободны.`);
+  };
+
+  try { $('zones').replaceChildren(...Intl.supportedValuesOf('timeZone').map((z) => S.el('option', { value: z }))); } catch {}
+  S.onChange(render);
+  render();
+  setInterval(renderDays, 5 * 60 * 1000); // slots slide into the past while the page stays open
+</script>
+</body>
+</html>

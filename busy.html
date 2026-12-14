@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Занято</title>
+<link rel="stylesheet" href="lsh://kit/kit.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .check { display: flex; gap: 8px; align-items: center; color: var(--ink-2); margin: 12px 0; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Слоты</p>
+  <h1>Занято</h1>
+  <p class="lead">Встречи и дела. На это время слоты не предлагаются.</p>
+
+  <section class="surface card" aria-labelledby="h-add">
+    <h2 id="h-add">Добавить</h2>
+    <form id="add">
+      <div class="row">
+        <div>
+          <label class="l" for="date">День</label>
+          <input class="field" id="date" type="date" required>
+        </div>
+        <div>
+          <label class="l" for="from">С</label>
+          <input class="field" id="from" type="time" required step="300">
+        </div>
+        <div>
+          <label class="l" for="to">До</label>
+          <input class="field" id="to" type="time" required step="300">
+        </div>
+        <div class="grow">
+          <label class="l" for="title">Что</label>
+          <input class="field" id="title" autocomplete="off" placeholder="Например, созвон с командой">
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="weekly"> Каждую неделю в этот день</label>
+      <button class="primary">Добавить</button>
+      <p class="note" id="problem" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <section class="surface card" aria-labelledby="h-list">
+    <h2 id="h-list">Что уже занято</h2>
+    <p class="empty" id="empty">Пока пусто. Добавь первую встречу выше, или запиши её из «Слотов», когда договоришься.</p>
+    <ul class="list" id="list"></ul>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+  const S = Slots;
+  const $ = (id) => document.getElementById(id);
+  const weekdayName = (key) => new Intl.DateTimeFormat('ru', { weekday: 'long' }).format(S.keyDate(key));
+
+  /** One time things that are over are dropped; weekly ones stay until removed. */
+  function current() {
+    const today = S.dayKey(new Date());
+    const all = S.busy();
+    const live = all.filter((b) => b.weekly || b.date >= today);
+    if (live.length !== all.length) S.saveBusy(live);
+    return live;
+  }
+
+  function render() {
+    const items = current().sort((a, b) =>
+      (a.weekly ? 1 : 0) - (b.weekly ? 1 : 0) || (a.date + a.from).localeCompare(b.date + b.from));
+    $('empty').hidden = items.length > 0;
+    $('list').replaceChildren(...items.map((b) => {
+      const when = b.weekly ? `каждую неделю, ${weekdayName(b.date)}` : S.dayLabel(b.date);
+      return S.el('li', {},
+        S.el('span', { class: 'body' },
+          S.el('span', { text: b.title || 'Занято' }),
+          S.el('span', { class: 'when', text: `${when}, с ${b.from} до ${b.to}` })),
+        S.el('button', {
+          class: 'quiet', type: 'button', text: 'Убрать', 'aria-label': `Убрать: ${b.title || 'Занято'}, ${when}`,
+          onclick: () => { S.saveBusy(S.busy().filter((x) => x.id !== b.id)); render(); S.toast('Убрал, время снова свободно.'); },
+        }));
+    }));
+  }
+
+  $('date').value = S.dayKey(new Date());
+  $('date').min = S.dayKey(new Date());
+  $('from').onchange = () => {
+    if ($('from').value && !$('to').value) $('to').value = S.fromMin(Math.min(S.toMin($('from').value) + S.settings().duration, 23 * 60 + 55));
+  };
+  $('add').onsubmit = (ev) => {
+    ev.preventDefault();
+    const date = $('date').value, from = $('from').value, to = $('to').value;
+    const problem = !date || !from || !to ? 'Укажи день и время.' : S.toMin(to) <= S.toMin(from) ? 'Конец должен быть позже начала.' : '';
+    $('problem').hidden = !problem;
+    $('problem').textContent = problem;
+    if (problem) return;
+    S.saveBusy([...S.busy(), { id: S.uid(), date, from, to, title: $('title').value.trim(), weekly: $('weekly').checked }]);
+    $('from').value = ''; $('to').value = ''; $('title').value = ''; $('weekly').checked = false;
+    render();
+    S.toast('Добавил. Это время больше не предлагается.');
+  };
+
+  S.onChange(render);
+  render();
+</script>
+</body>
+</html>
