@@ -18,9 +18,13 @@
   }
   .slot:hover { border-color: var(--border-strong); }
   .slot[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-  .range { color: var(--ink-2); }
+  .week { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+  .range { color: var(--ink-2); text-align: center; }
   .controls { margin: 0 0 12px; }
-  @media (max-width: 480px) { .day { grid-template-columns: 1fr; gap: 6px; } .day .name { padding-top: 0; } }
+  @media (max-width: 480px) {
+    .day { grid-template-columns: 1fr; gap: 6px; } .day .name { padding-top: 0; }
+    .week .wide { display: none; } .range { font-size: var(--text-sm); }
+  }
 </style>
 </head>
 <body>
@@ -34,10 +38,10 @@
     <div class="row controls">
       <div class="row" role="group" aria-label="Длина встречи" id="durations"></div>
     </div>
-    <div class="row spread controls">
-      <button class="quiet" id="prev" type="button">← Раньше</button>
-      <span class="range" id="range"></span>
-      <button class="quiet" id="next" type="button">Дальше →</button>
+    <div class="week controls">
+      <button class="quiet" id="prev" type="button" aria-label="Неделя раньше">←<span class="wide"> Раньше</span></button>
+      <span class="range" id="range" aria-live="polite"></span>
+      <button class="quiet" id="next" type="button" aria-label="Неделя дальше"><span class="wide">Дальше </span>→</button>
     </div>
     <div id="days"></div>
     <p class="hint" id="rule"></p>
@@ -115,7 +119,8 @@
     for (const b of $('durations').children) b.setAttribute('aria-pressed', String(cfg.duration === Number(b.value)));
     $('prev').disabled = week === 0;
     $('next').disabled = week >= 7;
-    $('range').textContent = `с ${S.dayLabel(keys[0])} по ${S.dayLabel(keys[6])}`;
+    const short = (k) => new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short' }).format(S.keyDate(k));
+    $('range').textContent = `с ${short(keys[0])} по ${short(keys[6])}`;
 
     const frees = keys.map((key) => S.freeStarts(key, cfg, busy, now));
     const look = lookOf(keys, frees, [...picked], cfg);

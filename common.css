@@ -14,7 +14,7 @@ h2 { font-size: var(--text-md); margin: 0 0 10px; }
 input[type="time"].field, input[type="date"].field { width: auto; }
 textarea.field { height: auto; min-height: 132px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
 .field:focus, .field:focus-visible { border-color: var(--accent); }
-label.l { display: block; font-size: var(--text-sm); color: var(--ink-2); margin: 0 0 4px; }
+.l { display: block; font-size: var(--text-sm); color: var(--ink-2); margin: 0 0 4px; }
 .quiet {
   border: 1px solid var(--border); background: transparent; border-radius: 8px; height: 32px; padding: 0 12px;
   cursor: pointer; color: var(--ink-2); white-space: nowrap;

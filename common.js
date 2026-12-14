@@ -4,7 +4,7 @@
   const P = 'slots.';
   const pad = (n) => String(n).padStart(2, '0');
 
-  // ---- time ---------------------------------------------------------------------------------------------------
+  // time:
   // A day is a key "YYYY-MM-DD" in the person's own zone; a time is minutes from midnight.
   const toMin = (s) => { const [h, m] = String(s).split(':').map(Number); return h * 60 + (m || 0); };
   const fromMin = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
@@ -16,7 +16,7 @@
   const addDays = (key, n) => { const d = keyDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
   const slotDate = (slot) => { const [key, time] = slot.split('T'); return keyDate(key, toMin(time)); };
 
-  // ---- settings -------------------------------------------------------------------------------------------------
+  // settings:
   const workday = (on) => ({ on, from: '10:00', to: '18:00' });
   const DEFAULTS = {
     days: { 0: workday(false), 1: workday(true), 2: workday(true), 3: workday(true), 4: workday(true), 5: workday(true), 6: workday(false) },
@@ -32,7 +32,7 @@
     return s;
   }
 
-  // ---- free time ------------------------------------------------------------------------------------------------
+  // free time:
   /** Busy stretches of one day as [from, to] in minutes. A weekly one repeats on its weekday from its date on. */
   function busyOn(key, busy) {
     const weekday = keyDate(key).getDay();
@@ -59,7 +59,7 @@
     return out;
   }
 
-  // ---- the text to send -----------------------------------------------------------------------------------------
+  // the text to send:
   const validZone = (tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return !!tz; } catch { return false; } };
   const ownZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -102,7 +102,7 @@
     return [`Here are the times that work for me (${duration} min each, ${city} time, ${offset}):`, ...lines, 'Which one suits you?'].join('\n');
   }
 
-  // ---- redraw only on a real change ---------------------------------------------------------------------------
+  // redraw only on a real change:
   /** Remembers what the page last drew from. changed() is true only when the data differs from that: a focus or a
    *  return to the tab must not redraw, or the button under the person's pointer or keyboard focus is replaced. */
   function watcher(read) {
@@ -117,7 +117,7 @@
   globalThis.Slots = core;
   if (typeof document === 'undefined') return;
 
-  // ---- storage and small DOM helpers ----------------------------------------------------------------------------
+  // storage and small DOM helpers:
   const read = (k, d) => {
     try { const v = localStorage.getItem(P + k); return v == null ? d : JSON.parse(v); } catch { return d; }
   };
