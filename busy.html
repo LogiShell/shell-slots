@@ -75,7 +75,9 @@
       return S.el('li', {},
         S.el('span', { class: 'body' },
           S.el('span', { text: b.title || 'Занято' }),
-          S.el('span', { class: 'when', text: `${when}, с ${b.from} до ${b.to}` })),
+          S.el('span', { class: 'when', text: `${when}, с ${b.from} до ${b.to}` }),
+          b.email ? S.el('span', { class: 'when', text: b.email }) : null,
+          b.wish ? S.el('span', { class: 'when', text: b.wish }) : null),
         S.el('button', {
           class: 'quiet', type: 'button', text: 'Убрать', 'aria-label': `Убрать: ${b.title || 'Занято'}, ${when}`,
           onclick: () => { S.saveBusy(S.busy().filter((x) => x.id !== b.id)); render(); S.toast('Убрал, время снова свободно.'); },

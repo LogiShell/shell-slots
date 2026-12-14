@@ -73,16 +73,32 @@
 
   <section class="surface card" id="agree" aria-labelledby="h-agree" hidden>
     <h2 id="h-agree">Договорились?</h2>
-    <form class="row" id="book">
-      <div class="grow">
-        <label class="l" for="which">Время</label>
-        <select class="field" id="which"></select>
+    <form id="book">
+      <div class="row">
+        <div class="grow">
+          <label class="l" for="which">Время</label>
+          <select class="field" id="which"></select>
+        </div>
+        <div class="grow">
+          <label class="l" for="who">Имя</label>
+          <input class="field" id="who" autocomplete="off" placeholder="Необязательно">
+        </div>
       </div>
-      <div class="grow">
-        <label class="l" for="who">С кем</label>
-        <input class="field" id="who" autocomplete="off" placeholder="Имя или тема">
+      <div class="row" style="margin-top: 10px">
+        <div class="grow">
+          <label class="l" for="email">Email</label>
+          <input class="field" id="email" type="email" autocomplete="off" spellcheck="false" placeholder="Необязательно">
+        </div>
+        <div class="grow">
+          <label class="l" for="company">Компания</label>
+          <input class="field" id="company" autocomplete="off" placeholder="Необязательно">
+        </div>
       </div>
-      <button class="quiet" style="align-self: flex-end; height: 36px">Записать встречу</button>
+      <div style="margin-top: 10px">
+        <label class="l" for="wish">Что хотят обсудить</label>
+        <input class="field" id="wish" autocomplete="off" placeholder="Необязательно">
+      </div>
+      <button class="quiet" style="margin-top: 12px; height: 36px">Записать встречу</button>
     </form>
     <p class="hint">Время станет занятым, остальные выбранные слоты освободятся.</p>
   </section>
@@ -204,10 +220,10 @@
     if (!slot) return;
     const [date, from] = slot.split('T');
     const to = S.fromMin(S.toMin(from) + S.settings().duration);
-    const title = $('who').value.trim() || 'Встреча';
-    S.saveBusy([...S.busy(), { id: S.uid(), date, from, to, title }]);
+    const guest = { name: $('who').value.trim(), email: $('email').value.trim(), company: $('company').value.trim(), wish: $('wish').value.trim() };
+    S.saveBusy([...S.busy(), { id: S.uid(), date, from, to, title: S.meetingTitle(guest), ...guest }]);
     S.savePicked([]);
-    $('who').value = '';
+    for (const id of ['who', 'email', 'company', 'wish']) $(id).value = '';
     render();
     S.toast(`Записал: ${S.dayLabel(date)}, ${from}. Остальные слоты свободны.`);
   };

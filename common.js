@@ -113,7 +113,10 @@
     };
   }
 
-  const core = { watcher, toMin, fromMin, dayKey, keyDate, addDays, slotDate, DEFAULTS, withDefaults, busyOn, freeStarts, validZone, ownZone, message };
+  /** How a meeting is called in the list: who it is with, and where they are from. All of it may be empty. */
+  const meetingTitle = ({ name, company } = {}) => [name, company].filter(Boolean).join(', ') || 'Встреча';
+
+  const core = { meetingTitle, watcher, toMin, fromMin, dayKey, keyDate, addDays, slotDate, DEFAULTS, withDefaults, busyOn, freeStarts, validZone, ownZone, message };
   globalThis.Slots = core;
   if (typeof document === 'undefined') return;
 

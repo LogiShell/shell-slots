@@ -91,3 +91,9 @@ test('a focus with nothing changed does not ask for a redraw, a change from anot
   store = 'c'; w.mark();            // the page wrote and drew it itself
   assert.equal(w.changed(), false);
 });
+
+test('a meeting is named by who it is with; every field may be empty', () => {
+  assert.equal(S.meetingTitle({ name: 'Анна', company: 'Acme' }), 'Анна, Acme');
+  assert.equal(S.meetingTitle({ name: '', company: 'Acme' }), 'Acme');
+  assert.equal(S.meetingTitle({ name: '', company: '' }), 'Встреча');
+});
