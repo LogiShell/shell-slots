@@ -162,7 +162,12 @@
   }
 
   async function copy(text) {
-    try { await navigator.clipboard.writeText(text); toast('Скопировано'); return; } catch {}
+    // Inside a frame that forbids the clipboard the call only logs an error, so ask the policy first.
+    const policy = document.permissionsPolicy || document.featurePolicy;
+    const allowed = !policy || !policy.allowsFeature || policy.allowsFeature('clipboard-write');
+    if (allowed && navigator.clipboard) {
+      try { await navigator.clipboard.writeText(text); toast('Скопировано'); return; } catch {}
+    }
     const ta = el('textarea', { style: 'position:fixed;opacity:0' });
     ta.value = text; document.body.append(ta); ta.select();
     let ok = false;
