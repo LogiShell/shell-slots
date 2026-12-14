@@ -102,7 +102,18 @@
     return [`Here are the times that work for me (${duration} min each, ${city} time, ${offset}):`, ...lines, 'Which one suits you?'].join('\n');
   }
 
-  const core = { toMin, fromMin, dayKey, keyDate, addDays, slotDate, DEFAULTS, withDefaults, busyOn, freeStarts, validZone, ownZone, message };
+  // ---- redraw only on a real change ---------------------------------------------------------------------------
+  /** Remembers what the page last drew from. changed() is true only when the data differs from that: a focus or a
+   *  return to the tab must not redraw, or the button under the person's pointer or keyboard focus is replaced. */
+  function watcher(read) {
+    let seen = read();
+    return {
+      changed() { const now = read(); if (now === seen) return false; seen = now; return true; },
+      mark() { seen = read(); },
+    };
+  }
+
+  const core = { watcher, toMin, fromMin, dayKey, keyDate, addDays, slotDate, DEFAULTS, withDefaults, busyOn, freeStarts, validZone, ownZone, message };
   globalThis.Slots = core;
   if (typeof document === 'undefined') return;
 
@@ -110,7 +121,20 @@
   const read = (k, d) => {
     try { const v = localStorage.getItem(P + k); return v == null ? d : JSON.parse(v); } catch { return d; }
   };
-  const write = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch {} };
+  // What the tools keep, plus today's date, as one string: equal strings mean nothing to redraw.
+  const snapshot = () => {
+    const parts = [dayKey(new Date())];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(P)) parts.push(k + '=' + localStorage.getItem(k));
+      }
+    } catch {}
+    return parts.sort().join('\n');
+  };
+  const watch = watcher(snapshot);
+  // The page draws its own writes itself, so they are not a change to react to.
+  const write = (k, v) => { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch {} watch.mark(); };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   function el(tag, props = {}, ...kids) {
@@ -147,11 +171,13 @@
     toast(ok ? 'Скопировано' : 'Не получилось скопировать. Выдели текст и скопируй вручную.');
   }
 
-  /** Redraw when another tool of this shell changes the data, or when this tool comes back into view. */
+  /** Redraw when another tool of this shell changed the data, checked on a storage event and when this tool comes
+   *  back into view. Nothing changed: nothing is redrawn, so a click or a Tab into the page is never lost. */
   function onChange(fn) {
-    addEventListener('storage', () => fn());
-    addEventListener('focus', () => fn());
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) fn(); });
+    const check = () => { if (watch.changed()) fn(); };
+    addEventListener('storage', check);
+    addEventListener('focus', check);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   }
 
   const open = async (tool) => {

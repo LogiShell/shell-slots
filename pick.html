@@ -90,8 +90,10 @@
   const DURATIONS = [15, 30, 45, 60];
   const LANGS = [['en', 'English'], ['ru', 'Русский']];
   let week = 0; // which seven days are shown, counted from today
+  let drawn = ''; // what the day grid shows now; the grid is rebuilt only when this changes
 
   const slotId = (key, min) => `${key}T${S.fromMin(min)}`;
+  const lookOf = (keys, frees, picks, cfg) => JSON.stringify([keys, frees, picks, keys.map((k) => cfg.days[S.keyDate(k).getDay()].on)]);
 
   /** Picks that are still free: time passes, meetings appear, hours change. */
   function livePicks(cfg, busy, now) {
@@ -110,16 +112,19 @@
     const first = S.addDays(S.dayKey(now), week * 7);
     const keys = Array.from({ length: 7 }, (_, i) => S.addDays(first, i));
 
-    $('durations').replaceChildren(...DURATIONS.map((d) => S.el('button', {
-      class: 'quiet', type: 'button', 'aria-pressed': String(cfg.duration === d), text: `${d} мин`,
-      onclick: () => { S.saveSettings({ ...S.settings(), duration: d }); render(); },
-    })));
+    for (const b of $('durations').children) b.setAttribute('aria-pressed', String(cfg.duration === Number(b.value)));
     $('prev').disabled = week === 0;
     $('next').disabled = week >= 7;
     $('range').textContent = `с ${S.dayLabel(keys[0])} по ${S.dayLabel(keys[6])}`;
 
-    $('days').replaceChildren(...keys.map((key) => {
-      const free = S.freeStarts(key, cfg, busy, now);
+    const frees = keys.map((key) => S.freeStarts(key, cfg, busy, now));
+    const look = lookOf(keys, frees, [...picked], cfg);
+    if (look === drawn) return renderRule(cfg);
+    drawn = look;
+    const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.slot : null;
+
+    $('days').replaceChildren(...keys.map((key, i) => {
+      const free = frees[i];
       const name = S.el('div', { class: 'name', text: S.dayLabel(key) });
       if (!free.length) {
         const day = cfg.days[S.keyDate(key).getDay()];
@@ -128,19 +133,25 @@
       const times = S.el('div', { class: 'times', role: 'group', 'aria-label': S.dayLabel(key) }, free.map((min) => {
         const id = slotId(key, min);
         return S.el('button', {
-          class: 'slot', type: 'button', 'aria-pressed': String(picked.has(id)), text: S.fromMin(min),
+          class: 'slot', type: 'button', 'aria-pressed': String(picked.has(id)), text: S.fromMin(min), 'data-slot': id,
           onclick: (ev) => {
             const now = new Set(S.picked());
             now.has(id) ? now.delete(id) : now.add(id);
-            S.savePicked([...now].sort());
+            const list = [...now].sort();
+            S.savePicked(list);
             ev.currentTarget.setAttribute('aria-pressed', String(now.has(id)));
+            drawn = lookOf(keys, frees, list, cfg); // the button already shows it, no rebuild needed
             renderText();
           },
         });
       }));
       return S.el('div', { class: 'day' }, name, times);
     }));
+    if (focused) { const again = $('days').querySelector(`[data-slot="${focused}"]`); if (again) again.focus(); }
+    renderRule(cfg);
+  }
 
+  function renderRule(cfg) {
     const pause = cfg.buffer ? `, пауза вокруг встреч ${cfg.buffer} мин` : '';
     const notice = cfg.notice ? `, не раньше чем через ${cfg.notice} ч` : '';
     $('rule').textContent = `Время твоё (${S.ownZone()})${pause}${notice}.`;
@@ -164,10 +175,7 @@
       ? 'Такого пояса не знаю, пока считаю по твоему. Выбери из списка, например Europe/Berlin.'
       : zone !== S.ownZone() ? 'Время в тексте уже пересчитано для собеседника.' : 'Собеседник в другом поясе? Укажи его, время пересчитается.';
 
-    $('langs').replaceChildren(...LANGS.map(([id, title]) => S.el('button', {
-      class: 'quiet', type: 'button', 'aria-pressed': String(cfg.lang === id), text: title,
-      onclick: () => { S.saveSettings({ ...S.settings(), lang: id }); renderText(); },
-    })));
+    for (const b of $('langs').children) b.setAttribute('aria-pressed', String(cfg.lang === b.value));
     $('text').value = S.message(picked, { lang: cfg.lang, tz: zone, duration: cfg.duration });
 
     const chosen = $('which').value;
@@ -199,6 +207,15 @@
     S.toast(`Записал: ${S.dayLabel(date)}, ${from}. Остальные слоты свободны.`);
   };
 
+  // Buttons that stay put: only their pressed state changes, so focus stays on the one just pressed.
+  $('durations').replaceChildren(...DURATIONS.map((d) => S.el('button', {
+    class: 'quiet', type: 'button', value: String(d), text: `${d} мин`,
+    onclick: () => { S.saveSettings({ ...S.settings(), duration: d }); render(); },
+  })));
+  $('langs').replaceChildren(...LANGS.map(([id, title]) => S.el('button', {
+    class: 'quiet', type: 'button', value: id, text: title,
+    onclick: () => { S.saveSettings({ ...S.settings(), lang: id }); renderText(); },
+  })));
   try { $('zones').replaceChildren(...Intl.supportedValuesOf('timeZone').map((z) => S.el('option', { value: z }))); } catch {}
   S.onChange(render);
   render();

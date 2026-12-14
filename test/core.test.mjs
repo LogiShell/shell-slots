@@ -80,3 +80,14 @@ test('an unknown zone falls back to the own one, Russian text has no dashes', ()
 test('no slots, no text', () => {
   assert.equal(S.message([], { lang: 'en', tz: 'UTC', duration: 30 }), '');
 });
+
+test('a focus with nothing changed does not ask for a redraw, a change from another tool does', () => {
+  let store = 'a';
+  const w = S.watcher(() => store);
+  assert.equal(w.changed(), false); // the tool frame got focus again, data is the same
+  store = 'b';                      // another tool wrote
+  assert.equal(w.changed(), true);
+  assert.equal(w.changed(), false); // drawn once, not again
+  store = 'c'; w.mark();            // the page wrote and drew it itself
+  assert.equal(w.changed(), false);
+});
