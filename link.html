@@ -70,10 +70,10 @@
   .seg { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; }
   .seg.free { background: color-mix(in oklch, var(--pos), transparent 72%); }
   .seg.busy { background: var(--bg-2); background-image: repeating-linear-gradient(135deg, var(--border) 0 4px, transparent 4px 8px); }
-  .seg.booked { background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; min-width: 18px; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; box-shadow: 0 0 0 2px var(--surface); }
+  .seg.booked { background: var(--accent); color: var(--accent-ink); font-size: var(--text-mono); font-weight: 700; min-width: 18px; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; box-shadow: 0 0 0 2px var(--surface); }
   .hours { display: grid; grid-template-columns: 74px minmax(0, 1fr) 70px; gap: 10px; }
   .ticks { position: relative; height: 16px; }
-  .ticks span { position: absolute; transform: translateX(-50%); font: 10px var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+  .ticks span { position: absolute; transform: translateX(-50%); font: var(--text-mono) var(--font-mono); color: var(--ink-3); white-space: nowrap; }
   .ticks span:first-child { transform: none; }
   .ticks span:last-child { transform: translateX(-100%); }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 14px 0 0; font-size: var(--text-sm); color: var(--ink-3); }
@@ -215,7 +215,7 @@
     const needsResave = !!mail && !!mail.email && !mail.verified && mail.confirmSent === false;
     const mailText = !mail ? ''
       : needsResave ? `Сохрани email ещё раз, чтобы на ${mail.email} пришло письмо для подтверждения: без него письма о бронях не приходят.`
-      : mail.state === 'off' ? 'Письма о бронях не приходят: email не указан. Его можно добавить ниже, в «Имя и тема на странице».'
+      : mail.state === 'off' ? 'Письма о бронях не приходят: email не указан. Его можно добавить ниже, в «Имя, тема, длина и почта».'
       : mail.state === 'waiting' ? (mail.verified
         ? 'Письма пока не отправляются. Брони всё равно приходят сюда.'
         : `Письма пока не отправляются. Когда заработают, на ${mail.email} придёт письмо со ссылкой: подтверди адрес, и начнут приходить письма о бронях.`)
@@ -226,7 +226,7 @@
     $('resend').textContent = needsResave ? 'Сохранить email ещё раз' : 'Прислать письмо ещё раз';
     $('mailState').hidden = !mailText;
     $('mailState').textContent = mailText;
-    $('mailState').className = !mail || mail.state === 'ok' ? '' : mail.state === 'off' ? 'wait' : 'wait';
+    $('mailState').className = !mail || mail.state === 'ok' ? '' : 'wait';
     const synced = S.read('synced', null);
     $('sync').textContent = !synced ? 'Обновляю свободное время на ссылке…'
       : synced.error ? `Ссылка не обновилась: ${synced.error}`
@@ -297,7 +297,7 @@
 
   function drawPreview() {
     const name = $('name').value.trim(), title = $('title').value.trim();
-    const cfg = S.settings(), busy = S.allBusy(), now = new Date();
+    const cfg = { ...S.settings(), grid: true, tz: S.ownZone() }, busy = S.allBusy(), now = new Date();
     $('pvName').textContent = name || 'Твоё имя';
     $('pvName').className = 'pv-name' + (name ? '' : ' placeholder');
     $('pvSub').textContent = title ? `Запись на встречу · ${title}` : 'Запись на встречу';
@@ -319,11 +319,11 @@
   }
 
   function drawWeek() {
-    const cfg = S.settings(), mine = S.busy(), all = S.allBusy(), now = new Date();
+    const cfg = { ...S.settings(), grid: true, tz: S.ownZone() }, mine = S.busy(), all = S.allBusy(), now = new Date();
     const keys = Array.from({ length: 7 }, (_, i) => S.addDays(S.dayKey(now), i));
-    const on = keys.map((k) => cfg.days[S.keyDate(k).getDay()]).filter((d) => d && d.on);
+    const on = keys.map((k) => cfg.days[S.keyDate(k).getDay()]).filter((d) => d && d.on && S.toMin(d.to) > S.toMin(d.from));
     let lo = on.length ? Math.min(...on.map((d) => S.toMin(d.from))) : 9 * 60, hi = on.length ? Math.max(...on.map((d) => S.toMin(d.to))) : 18 * 60;
-    lo = Math.floor(lo / 60) * 60; hi = Math.ceil(hi / 60) * 60;
+    lo = Math.floor(lo / 60) * 60; hi = Math.max(Math.ceil(hi / 60) * 60, lo + 60);
     const pct = (m) => `${((Math.min(Math.max(m, lo), hi) - lo) / (hi - lo)) * 100}%`;
     const width = (a, b) => `${((Math.min(b, hi) - Math.max(a, lo)) / (hi - lo)) * 100}%`;
     const ticks = [];
@@ -333,7 +333,7 @@
     $('week').replaceChildren(...keys.map((key, i) => {
       const day = cfg.days[S.keyDate(key).getDay()];
       const label = S.el('div', { class: 'd' }, S.el('b', { text: i === 0 ? 'сегодня' : shortDay(key) }), ` ${dayNum(key)}`);
-      if (!day || !day.on) return S.el('div', { class: 'wrow' }, label, S.el('div', { class: 'track off' }), S.el('span', { class: 'n' }));
+      if (!day || !day.on || S.toMin(day.to) <= S.toMin(day.from)) return S.el('div', { class: 'wrow' }, label, S.el('div', { class: 'track off' }), S.el('span', { class: 'n' }));
       const segs = [];
       // free time: merge the offered starts into stretches
       const free = S.freeStarts(key, cfg, all, now);
@@ -348,10 +348,12 @@
       for (const bk of booked) {
         const st = new Date(bk.start), en = new Date(bk.end);
         if (S.dayKey(st) !== key) continue;
-        segs.push(['booked', st.getHours() * 60 + st.getMinutes(), en.getHours() * 60 + en.getMinutes(), bk.name]);
+        const a0 = st.getHours() * 60 + st.getMinutes();
+        const b0 = S.dayKey(en) === key ? en.getHours() * 60 + en.getMinutes() : 24 * 60;
+        segs.push(['booked', a0, b0, String(bk.name || 'Гость')]);
       }
       const track = S.el('div', { class: 'track', role: 'img', 'aria-label': `${S.dayLabel(key)}: свободно ${free.length}, броней ${segs.filter((s) => s[0] === 'booked').length}` },
-        segs.filter(([, x, y]) => y > lo && x < hi).map(([kind, x, y, who]) => S.el('div', { class: `seg ${kind}`, style: `left: ${pct(x)}; width: ${width(x, y)}`, title: who ? `${who}, ${S.fromMin(x)}` : `${S.fromMin(x)} до ${S.fromMin(y)}`, text: who ? who.trim().charAt(0).toUpperCase() : null })));
+        segs.filter(([, x, y]) => y > lo && x < hi).map(([kind, x, y, who]) => S.el('div', { class: `seg ${kind}`, style: `left: ${pct(x)}; width: ${width(x, y)}`, title: who ? `${who}, ${S.fromMin(x)}` : `${S.fromMin(x)} до ${S.fromMin(y)}`, text: who ? (who.trim().charAt(0).toUpperCase() || '•') : null })));
       return S.el('div', { class: 'wrow' }, label, track, S.el('span', { class: 'n', text: free.length ? `${free.length} своб.` : 'нет' }));
     }));
   }
