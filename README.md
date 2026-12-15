@@ -15,15 +15,16 @@ A LogiShell shell for "when are you free?", made as content: this repository onl
   the link included (the kit keeps only its hash).
 * `public/`: the booking page a guest opens, and `public/core.js`, the pure core (free time, the text to send)
   that the tools and the page share. Served by the mini app kit at `https://kit.lsh.dev/a/slots/<id>/`.
-* The `service` block in `logishell.json`: bookings (unique `start`, public create and read of `start` and `end`),
+* The `service` block in `logishell.json`: bookings (unique `start` on a grid of the meeting length, public
+  create and read of `start` only, the end is counted from the length, kept 120 days),
   the owner's config as one public record, and the emails (owner on a new or cancelled booking, guest on a new
-  one). Slots has no server of its own: records, emails and the page live in LogiShell/mini-app-kit.
+  one). The owner's address gets mail only after it is confirmed by the link in one email. Slots has no server of its own: records, emails and the page live in LogiShell/mini-app-kit.
 * `worker/`: only a short page at slots.lsh.dev for links made before the move.
 
 ## Known trade off
 
-The kit checks types and uniqueness, not working hours. The booking page offers only free times, and starts step
-by the meeting length, so two bookings never overlap; but someone calling the kit by hand could book a time
+The kit checks types, uniqueness and the grid (a start must be a whole multiple of the meeting length since 1970
+in UTC), not working hours. The booking page offers only free times on that grid, so two bookings never overlap; but someone calling the kit by hand could book a time
 outside the hours or over a busy stretch. The owner sees it in "Ссылка" and can cancel it. Busy stretches (times
 only, no titles) are readable by anyone with the link, since the page counts free time in the guest's browser.
 
