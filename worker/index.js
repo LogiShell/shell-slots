@@ -117,7 +117,8 @@ export default {
       const stub = env.CALENDAR.get(env.CALENDAR.idFromName(id));
       const r = await stub.fetch(new Request(`https://do/api/c/${id}/init`, { method: 'POST', body: JSON.stringify({ keyHash: await sha256(key) }) }));
       if (!r.ok) return fail(500, 'Не получилось, попробуйте ещё раз.');
-      return json({ id, key, link: `${url.origin}/c/${id}` }, 201);
+      const origin = url.hostname === 'slots.lsh.dev' ? 'https://slots.lsh.dev' : url.origin;
+      return json({ id, key, link: `${origin}/c/${id}` }, 201);
     }
     const api = url.pathname.match(/^\/api\/c\/([^/]+)(\/.*)?$/);
     if (api) {

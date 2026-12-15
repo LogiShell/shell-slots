@@ -153,7 +153,7 @@
     const field = (key, label, opts = {}) => {
       const input = el(opts.area ? 'textarea' : 'input', { class: 'field', id: `f-${key}`, type: opts.type, autocomplete: opts.ac || 'off', required: !!opts.required, maxlength: opts.max || 120 });
       input.value = draft[key];
-      input.oninput = () => { draft[key] = input.value; };
+      input.oninput = () => { draft[key] = input.value; const n = app.querySelector('.form .note'); if (n) n.remove(); };
       return [el('label', { class: 'l', for: `f-${key}` }, label, opts.required ? null : el('i', { text: ` · ${T.optional}` })), input];
     };
     const submit = el('button', { class: 'primary', text: T.book });
