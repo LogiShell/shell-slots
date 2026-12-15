@@ -106,7 +106,7 @@
           extra ? S.el('span', { class: 'when', text: extra }) : null,
           b.note ? S.el('span', { class: 'when', text: `«${b.note}»` }) : null),
         b.cancelled ? null : S.el('div', { class: 'row' },
-          b.email ? S.el('a', { class: 'quiet', href: `mailto:${b.email}`, target: '_blank', rel: 'noopener', text: 'Написать' }) : null,
+          b.email ? S.el('a', { class: 'quiet', href: `mailto:${encodeURIComponent(b.email).replace('%40', '@')}`, target: '_blank', rel: 'noopener', text: 'Написать' }) : null,
           S.el('button', { class: 'quiet', type: 'button', text: 'Отменить', onclick: (ev) => cancel(b, ev.currentTarget) })));
     }));
   }

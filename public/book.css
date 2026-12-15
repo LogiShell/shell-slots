@@ -58,3 +58,4 @@ button.primary:disabled { opacity: .6; cursor: default; }
 .foot { margin-top: 18px; font-size: var(--text-sm); }
 .foot a { color: var(--ink-3); text-decoration: none; }
 .foot a:hover { color: var(--ink-2); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

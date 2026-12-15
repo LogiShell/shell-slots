@@ -252,7 +252,11 @@
     }
   }
   let pushTimer = 0;
-  const pushSoon = () => { if (!calendar()) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 700); };
+  const pushSoon = () => { if (!calendar()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => { pushTimer = 0; push(); }, 700); };
+  // A tool closed right after a change still sends it.
+  const flush = () => { if (pushTimer) { clearTimeout(pushTimer); pushTimer = 0; push(); } };
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
   async function pull() {
     const cal = calendar();

@@ -5,16 +5,18 @@ import '../common.js';
 const S = globalThis.Slots;
 export const DAYS_AHEAD = 28;
 export const MAX_BUSY = 300;
-export const MAX_BOOKINGS = 500;
+export const MAX_BOOKINGS = 500;   // rows kept per calendar, cancelled ones included
+export const MAX_PER_HOUR = 30;    // new bookings per calendar per hour
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@?&#/\\<>"']+@[^\s@?&#/\\<>"']+\.[^\s@?&#/\\<>"']+$/;
+const str = (v) => typeof v === 'string';
 
-const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '');
 const oneOf = (v, list, d) => (list.includes(Number(v)) ? Number(v) : d);
 
 /** The owner's config as the server keeps it, or a sentence saying what is wrong. */
-export function cleanConfig(body) {
+export function cleanConfig(body, now = new Date()) {
   if (!body || typeof body !== 'object') return { error: 'Пустой запрос.' };
   const tz = text(body.tz, 64);
   if (!S.validZone(tz)) return { error: 'Неизвестный часовой пояс.' };
@@ -25,15 +27,19 @@ export function cleanConfig(body) {
     if (!d) continue;
     settings.days[i] = {
       on: !!d.on,
-      from: TIME.test(d.from) ? d.from : settings.days[i].from,
-      to: TIME.test(d.to) ? d.to : settings.days[i].to,
+      from: str(d.from) && TIME.test(d.from) ? d.from : settings.days[i].from,
+      to: str(d.to) && TIME.test(d.to) ? d.to : settings.days[i].to,
     };
   }
   settings.duration = oneOf(given.duration, [15, 30, 45, 60], 30);
   settings.buffer = oneOf(given.buffer, [0, 5, 10, 15, 30], 0);
   settings.notice = oneOf(given.notice, [0, 1, 2, 4, 24], 2);
-  const busy = (Array.isArray(body.busy) ? body.busy : []).slice(0, MAX_BUSY)
-    .filter((b) => b && DATE.test(b.date) && TIME.test(b.from) && TIME.test(b.to))
+  // What is over is dropped and the newest is kept, so a long history never pushes new busy time out.
+  const yesterday = S.addDays(todayIn(tz, now), -1);
+  const busy = (Array.isArray(body.busy) ? body.busy : [])
+    .filter((b) => b && str(b.date) && str(b.from) && str(b.to) && DATE.test(b.date) && TIME.test(b.from) && TIME.test(b.to))
+    .filter((b) => b.weekly || b.date >= yesterday)
+    .slice(-MAX_BUSY)
     .map((b) => ({ date: b.date, from: b.from, to: b.to, weekly: !!b.weekly })); // titles stay with the owner
   return {
     config: {
@@ -83,8 +89,11 @@ export function cleanBooking(body, config, bookings, now) {
   const name = text(body.name, 80), email = text(body.email, 120);
   if (!name) return { error: 'Напишите имя.' };
   if (!EMAIL.test(email)) return { error: 'Проверьте email.' };
-  if (bookings.filter((b) => !b.cancelled && new Date(b.end) > now).length >= MAX_BOOKINGS) return { error: 'Сейчас записаться нельзя.' };
+  if (bookings.length >= MAX_BOOKINGS || bookings.filter((b) => now - new Date(b.created) < 3600e3).length >= MAX_PER_HOUR) {
+    return { error: 'Сейчас записаться нельзя. Попробуйте через час.', busy: true };
+  }
   const start = text(body.start, 40);
+  if (!start) return { error: 'Выберите время.' };
   if (!openSlots(config, bookings, now).includes(start)) return { error: 'Это время уже занято. Выберите другое.', taken: true };
   const end = new Date(new Date(start).getTime() + config.settings.duration * 60000).toISOString();
   return {

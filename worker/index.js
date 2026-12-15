@@ -4,7 +4,7 @@
 //   GET    /api/c/:id                         public: who, what, and the free slots
 //   POST   /api/c/:id/book                    public: { start, name, email, company?, note?, tz }
 //   GET    /api/c/:id/bookings                owner: the bookings
-//   DELETE /api/c/:id/bookings/:bid           owner key, or the guest's own cancel token
+//   GET|DELETE /api/c/:id/bookings/:bid       owner key, or the guest's own cancel token (x-cancel-token)
 //   GET    /c/:id                             the booking page
 import { DurableObject } from 'cloudflare:workers';
 import { cleanConfig, cleanBooking, openSlots } from './rules.js';
@@ -12,7 +12,7 @@ import { cleanConfig, cleanBooking, openSlots } from './rules.js';
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-allow-headers': 'authorization, content-type, x-cancel-token',
   'access-control-max-age': '86400',
 };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
@@ -34,73 +34,102 @@ function same(a, b) {
   for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
 }
+const LIMIT = 64 * 1024;
+/** The JSON body, read no further than LIMIT bytes; null when it is bigger or not JSON. */
 async function body(req) {
-  const t = await req.text();
-  if (t.length > 64 * 1024) return null;
-  try { return JSON.parse(t); } catch { return null; }
-}
-
-/** One calendar: its owner key (hashed), its config and its bookings. One object per calendar, so two guests
- *  booking the same minute are served one after the other and the second one hears that the time is taken. */
-export class Calendar extends DurableObject {
-  async owner(req) {
-    const meta = await this.ctx.storage.get('meta');
-    const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    return !!meta && !!key && same(await sha256(key), meta.keyHash);
+  if (Number(req.headers.get('content-length') || 0) > LIMIT) return null;
+  if (!req.body) return null;
+  const reader = req.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > LIMIT) { reader.cancel().catch(() => {}); return null; }
+    chunks.push(value);
   }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { all.set(c, at); at += c.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(all)); } catch { return null; }
+}
+const hidden = ({ cancelHash, ...b }) => b;
 
+/** One calendar: its owner key (hashed), its config and its bookings. One object per calendar. Everything that waits
+ *  on something other than this object's storage (the body, hashing) happens before storage is read, so between
+ *  reading the bookings and writing them back no other request can run: two guests cannot take the same minute. */
+export class Calendar extends DurableObject {
   async fetch(req) {
     const url = new URL(req.url);
-    const [, , , , what, bid] = url.pathname.split('/'); // /api/c/:id/:what/:bid
-    const meta = await this.ctx.storage.get('meta');
+    const parts = url.pathname.split('/').filter(Boolean); // api, c, :id, what?, bid?
+    const [, , , what = '', bid = ''] = parts;
+    const route = `${req.method} ${what}${bid ? '/:bid' : ''}`;
     const now = new Date();
 
-    if (url.pathname.endsWith('/init') && req.method === 'POST') {
-      if (meta) return fail(409, 'Уже создан.');
-      const { keyHash } = await body(req) || {};
-      await this.ctx.storage.put('meta', { keyHash, created: now.toISOString() });
+    // 1. Everything that is not storage.
+    const sent = ['POST', 'PUT'].includes(req.method) ? await body(req) : null;
+    const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const keyHash = key ? await sha256(key) : '';
+    const token = req.headers.get('x-cancel-token') || '';
+    const tokenHash = token ? await sha256(token) : '';
+    const cancel = route === 'POST book' ? randomHex(16) : '';
+    const cancelHash = cancel ? await sha256(cancel) : '';
+
+    // 2. Storage only from here on.
+    if (route === 'POST init') {
+      if (url.hostname !== 'do' || parts.length !== 4) return fail(404, 'Не нашёл.');
+      if (await this.ctx.storage.get('meta')) return fail(409, 'Уже создан.');
+      if (!sent || typeof sent.keyHash !== 'string' || sent.keyHash.length !== 64) return fail(400, 'Пустой запрос.');
+      await this.ctx.storage.put('meta', { keyHash: sent.keyHash, created: now.toISOString() });
       return json({ ok: true });
     }
+    const meta = await this.ctx.storage.get('meta');
     if (!meta) return fail(404, 'Такой ссылки нет.');
+    const owner = !!keyHash && same(keyHash, meta.keyHash);
     const config = await this.ctx.storage.get('config');
     const bookings = (await this.ctx.storage.get('bookings')) || [];
 
-    if (!what && req.method === 'GET') {
-      if (!config) return json({ ready: false });
-      return json({ ready: true, name: config.name, title: config.title, tz: config.tz, duration: config.settings.duration, slots: openSlots(config, bookings, now) });
-    }
-    if (what === 'config' && req.method === 'PUT') {
-      if (!(await this.owner(req))) return fail(401, 'Нет доступа.');
-      const r = cleanConfig(await body(req));
-      if (r.error) return fail(400, r.error);
-      await this.ctx.storage.put('config', r.config);
-      return json({ ok: true, slots: openSlots(r.config, bookings, now).length });
-    }
-    if (what === 'book' && req.method === 'POST') {
-      const r = cleanBooking(await body(req), config, bookings, now);
-      if (r.error) return fail(r.taken ? 409 : 400, r.error, r.taken ? { taken: true } : {});
-      const cancel = randomHex(16);
-      const booking = { id: randomId(12), ...r.booking, cancelHash: await sha256(cancel) };
-      // Keep what is still to come and the last month of the past.
-      const keep = bookings.filter((b) => new Date(b.end) > new Date(now.getTime() - 30 * 864e5));
-      await this.ctx.storage.put('bookings', [...keep, booking]);
-      const { cancelHash, ...shown } = booking;
-      return json({ booking: shown, cancel, name: config.name, title: config.title, duration: config.settings.duration }, 201);
-    }
-    if (what === 'bookings' && req.method === 'GET' && !bid) {
-      if (!(await this.owner(req))) return fail(401, 'Нет доступа.');
-      return json({ bookings: bookings.map(({ cancelHash, ...b }) => b) });
-    }
-    if (what === 'bookings' && req.method === 'DELETE' && bid) {
-      const b = bookings.find((x) => x.id === bid);
-      if (!b) return fail(404, 'Такой брони нет.');
-      const token = url.searchParams.get('token') || '';
-      const allowed = (await this.owner(req)) || (token && same(await sha256(token), b.cancelHash));
-      if (!allowed) return fail(401, 'Нет доступа.');
-      b.cancelled = b.cancelled || now.toISOString();
-      b.cancelledBy = b.cancelledBy || ((await this.owner(req)) ? 'owner' : 'guest');
-      await this.ctx.storage.put('bookings', bookings);
-      return json({ ok: true });
+    switch (route) {
+      case 'GET ': {
+        if (!config) return json({ ready: false });
+        return json({ ready: true, name: config.name, title: config.title, tz: config.tz, duration: config.settings.duration, slots: openSlots(config, bookings, now) });
+      }
+      case 'PUT config': {
+        if (!owner) return fail(401, 'Нет доступа.');
+        const r = cleanConfig(sent, now);
+        if (r.error) return fail(400, r.error);
+        await this.ctx.storage.put('config', r.config);
+        return json({ ok: true, slots: openSlots(r.config, bookings, now).length });
+      }
+      case 'POST book': {
+        // Keep what is still to come and the last month of the past.
+        const keep = bookings.filter((b) => new Date(b.end) > new Date(now.getTime() - 30 * 864e5));
+        const r = cleanBooking(sent, config, keep, now);
+        if (r.error) return fail(r.taken ? 409 : r.busy ? 429 : 400, r.error, r.taken ? { taken: true } : {});
+        const booking = { id: randomId(12), ...r.booking, cancelHash };
+        await this.ctx.storage.put('bookings', [...keep, booking]);
+        return json({ booking: hidden(booking), cancel, name: config.name, title: config.title, duration: config.settings.duration }, 201);
+      }
+      case 'GET bookings': {
+        if (!owner) return fail(401, 'Нет доступа.');
+        return json({ bookings: bookings.map(hidden) });
+      }
+      case 'GET bookings/:bid':
+      case 'DELETE bookings/:bid': {
+        if (parts.length !== 5) return fail(404, 'Не нашёл.');
+        const b = bookings.find((x) => x.id === bid);
+        const guest = !!b && !!tokenHash && same(tokenHash, b.cancelHash);
+        if (!owner && !guest) return fail(401, 'Нет доступа.');
+        if (!b) return fail(404, 'Такой брони нет.');
+        if (req.method === 'GET') return json({ booking: hidden(b) });
+        if (!b.cancelled) {
+          b.cancelled = now.toISOString();
+          b.cancelledBy = owner ? 'owner' : 'guest';
+          await this.ctx.storage.put('bookings', bookings);
+        }
+        return json({ ok: true });
+      }
     }
     return fail(404, 'Не нашёл.');
   }
@@ -111,7 +140,9 @@ export default {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
     if (url.pathname === '/api/calendars' && req.method === 'POST') {
+      if (env.MAKE_LIMIT && !(await env.MAKE_LIMIT.limit({ key: ip })).success) return fail(429, 'Слишком часто. Попробуйте через минуту.');
       const id = randomId(10);
       const key = randomHex(24);
       const stub = env.CALENDAR.get(env.CALENDAR.idFromName(id));
@@ -123,10 +154,12 @@ export default {
     const api = url.pathname.match(/^\/api\/c\/([^/]+)(\/.*)?$/);
     if (api) {
       if (!ID.test(api[1])) return fail(404, 'Такой ссылки нет.');
+      if (/\/init\/?$/.test(url.pathname)) return fail(404, 'Не нашёл.');
+      if (req.method === 'POST' && env.BOOK_LIMIT && !(await env.BOOK_LIMIT.limit({ key: ip })).success) return fail(429, 'Слишком часто. Попробуйте через минуту.');
       const stub = env.CALENDAR.get(env.CALENDAR.idFromName(api[1]));
       return stub.fetch(req);
     }
-    if (/^\/c\/[a-z0-9]{10}\/?$/.test(url.pathname)) {
+    if (/^\/c\/[a-z0-9]{10}\/?$/.test(url.pathname) && req.method === 'GET') {
       const page = await env.ASSETS.fetch(new Request(new URL('/book', url), req));
       return new Response(page.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
     }

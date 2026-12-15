@@ -12,7 +12,7 @@
       book: 'Забронировать', booking: 'Бронирую…', doneTitle: 'Готово, встреча назначена', doneSub: 'Добавьте её в свой календарь, чтобы не потерять.',
       ics: 'Скачать .ics', google: 'Google Calendar', cancel: 'Отменить встречу', cancelled: 'Встреча отменена.', again: 'Выбрать другое время',
       sure: 'Точно отменить?', notFound: 'Такой ссылки нет. Проверьте адрес или попросите новую.', notReady: 'Эта ссылка ещё не готова. Попросите прислать её позже.',
-      offline: 'Не получилось связаться. Проверьте интернет и нажмите «Ещё раз».', retry: 'Ещё раз', prev: 'Предыдущий месяц', next: 'Следующий месяц',
+      offline: 'Не получилось связаться. Проверьте интернет и нажмите «Ещё раз».', offlineBook: 'Не получилось связаться. Проверьте интернет и нажмите «Забронировать» ещё раз.', busy: 'Сейчас записаться нельзя. Попробуйте через час.', retry: 'Ещё раз', prev: 'Предыдущий месяц', next: 'Следующий месяц',
     },
     en: {
       loading: 'Loading free times…', made: 'Made with LogiShell', meetWith: (n) => `Meeting with ${n}`, meet: 'Meeting',
@@ -22,7 +22,7 @@
       book: 'Book it', booking: 'Booking…', doneTitle: 'Done, the meeting is booked', doneSub: 'Add it to your calendar so it does not get lost.',
       ics: 'Download .ics', google: 'Google Calendar', cancel: 'Cancel the meeting', cancelled: 'The meeting is cancelled.', again: 'Pick another time',
       sure: 'Cancel it for sure?', notFound: 'This link does not exist. Check the address or ask for a new one.', notReady: 'This link is not ready yet. Ask to get it a bit later.',
-      offline: 'Could not connect. Check the internet and press "Try again".', retry: 'Try again', prev: 'Previous month', next: 'Next month',
+      offline: 'Could not connect. Check the internet and press "Try again".', offlineBook: 'Could not connect. Check the internet and press "Book it" again.', busy: 'Booking is paused right now. Please try again in an hour.', retry: 'Try again', prev: 'Previous month', next: 'Next month',
     },
   }[L];
   // Server messages are Russian; an English guest gets a plain English sentence instead.
@@ -42,6 +42,7 @@
   };
   const app = document.getElementById('app');
   const show = (...nodes) => app.replaceChildren(el('p', { class: 'eyebrow', text: 'LogiShell · Slots' }), ...nodes);
+  const say = (text) => { const n = document.getElementById('say'); if (n) n.textContent = text; };
   const validZone = (tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return !!tz; } catch { return false; } };
   const KEEP = `slots.booked.${id}`;
   const keep = { get: () => { try { return JSON.parse(localStorage.getItem(KEEP)); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem(KEEP, JSON.stringify(v)) : localStorage.removeItem(KEEP); } catch {} } };
@@ -53,10 +54,11 @@
   const fmt = (opts) => new Intl.DateTimeFormat(locale, { timeZone: zone, ...opts });
   const dayOf = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
   const timeOf = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+  const keyText = (key, opts) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...opts }).format(new Date(`${key}T12:00:00Z`));
   const longWhen = (iso) => `${fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso))}, ${timeOf(iso)}`;
 
   async function api(path, opts = {}) {
-    const r = await fetch(`/api/c/${id}${path}`, { headers: { 'content-type': 'application/json' }, ...opts });
+    const r = await fetch(`/api/c/${id}${path}`, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
     const body = await r.json().catch(() => ({}));
     return { ok: r.ok, status: r.status, body };
   }
@@ -75,7 +77,13 @@
     data = r.body;
     document.title = data.name ? T.meetWith(data.name) : T.meet;
     const done = keep.get();
-    if (done && new Date(done.booking.end) > new Date()) return renderDone(done);
+    if (done && done.booking && done.booking.id && new Date(done.booking.end) > new Date()) {
+      try {
+        const r = await api(`/bookings/${done.booking.id}`, { headers: { 'x-cancel-token': done.cancel } });
+        if (r.ok && !r.body.booking.cancelled) return renderDone(done);
+        if (r.ok && r.body.booking.cancelled) { keep.set(null); return renderDone(done, true); }
+      } catch { return renderDone(done); }
+    }
     keep.set(null);
     renderPick();
   }
@@ -122,10 +130,10 @@
     for (let i = 0; i < lead; i++) cells.push(el('span', { 'aria-hidden': 'true' }));
     for (let d = 1; d <= count; d++) {
       const key = `${month}-${pad(d)}`;
-      const label = fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${key}T12:00:00Z`));
+      const label = keyText(key, { weekday: 'long', day: 'numeric', month: 'long' }) + (key === today ? (ru ? ', сегодня' : ', today') : '');
       cells.push(byDay.has(key)
-        ? el('button', { type: 'button', class: key === today ? 'today' : null, 'aria-pressed': String(key === day), 'aria-label': label, text: String(d), onclick: () => { day = key; time = null; renderPick(); focusFirstTime(); } })
-        : el('span', { text: String(d), 'aria-label': label }));
+        ? el('button', { type: 'button', class: key === today ? 'today' : null, 'aria-pressed': String(key === day), 'aria-label': label, text: String(d), onclick: () => { day = key; time = null; renderPick(); const b = app.querySelector('.cal button[aria-pressed="true"]'); if (b) b.focus(); } })
+        : el('span', { text: String(d), 'aria-hidden': 'true' }));
     }
     const wdNames = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 5 + i))));
     const mi = months.indexOf(month);
@@ -140,13 +148,12 @@
       el('div', { class: 'cal' }, cells));
 
     const right = el('div', {},
-      el('h2', { text: fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${day}T12:00:00Z`)) }),
+      el('h2', { text: keyText(day, { weekday: 'long', day: 'numeric', month: 'long' }) }),
       el('div', { class: 'times', role: 'group', 'aria-label': T.chooseTime }, (byDay.get(day) || []).map((s) =>
         el('button', { class: 'time', type: 'button', 'aria-pressed': String(s === time), text: timeOf(s), onclick: () => { time = s; renderForm(); } }))));
 
     show(el('section', { class: 'surface sheet' }, header(), el('div', { class: 'grid' }, left, right), zonePicker()));
   }
-  function focusFirstTime() { const b = app.querySelector('.time'); if (b) b.focus(); }
 
   const draft = { name: '', email: '', company: '', note: '' };
   function renderForm(error) {
@@ -170,7 +177,7 @@
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) return renderForm(serverText('Проверьте email.'));
       submit.disabled = true; submit.textContent = T.booking;
       let r;
-      try { r = await api('/book', { method: 'POST', body: JSON.stringify({ start: time, ...draft, tz: zone }) }); } catch { return renderForm(T.offline); }
+      try { r = await api('/book', { method: 'POST', body: JSON.stringify({ start: time, ...draft, tz: zone }) }); } catch { return renderForm(T.offlineBook); }
       if (r.body && r.body.taken) {
         try { const fresh = await api(''); if (fresh.ok && fresh.body.ready) data = fresh.body; } catch {}
         time = null;
@@ -179,7 +186,8 @@
         app.querySelector('.sheet').prepend(note);
         return;
       }
-      if (!r.ok) return renderForm(r.body && r.body.error ? serverText(r.body.error) : T.offline);
+      if (r.status === 429) return renderForm(T.busy);
+      if (!r.ok) return renderForm(r.body && r.body.error ? serverText(r.body.error) : T.offlineBook);
       const done = { booking: r.body.booking, cancel: r.body.cancel, name: r.body.name, title: r.body.title };
       keep.set(done);
       renderDone(done);
@@ -191,7 +199,7 @@
 
   const stamp = (iso) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   function icsFile(b, who, title) {
-    const esc = (s) => String(s || '').replace(/[\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+    const esc = (s) => String(s || '').replace(/\r/g, '').replace(/\\/g, '\\\\').replace(/[;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n').slice(0, 600);
     const summary = who ? (ru ? `Встреча с ${who}` : `Meeting with ${who}`) : T.meet;
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LogiShell//Slots//EN', 'BEGIN:VEVENT', `UID:${b.id}@slots.lsh.dev`, `DTSTAMP:${stamp(new Date().toISOString())}`,
       `DTSTART:${stamp(b.start)}`, `DTEND:${stamp(b.end)}`, `SUMMARY:${esc(summary)}`, `DESCRIPTION:${esc([title, b.note].filter(Boolean).join('\n'))}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
@@ -212,12 +220,13 @@
       if (cancel.dataset.armed !== '1') { cancel.dataset.armed = '1'; cancel.textContent = T.sure; return; }
       cancel.disabled = true;
       try {
-        const r = await api(`/bookings/${b.id}?token=${encodeURIComponent(done.cancel)}`, { method: 'DELETE' });
-        if (!r.ok) throw new Error();
+        const r = await api(`/bookings/${b.id}`, { method: 'DELETE', headers: { 'x-cancel-token': done.cancel } });
+        if (!r.ok && r.status !== 404) throw new Error();
         keep.set(null);
         renderDone(done, true);
       } catch { cancel.disabled = false; cancel.textContent = T.retry; }
     };
+    say(`${T.doneTitle}: ${longWhen(b.start)}`);
     show(el('section', { class: 'surface sheet' }, el('div', { class: 'done' },
       el('div', { class: 'tick', 'aria-hidden': 'true', text: '✓' }),
       el('h1', { text: T.doneTitle }),

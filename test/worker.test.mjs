@@ -46,3 +46,14 @@ test('booking: name and email needed, company and note not; a taken slot is refu
 test('today is the owner day, not the server day', () => {
   assert.equal(todayIn('Pacific/Auckland', new Date('2026-12-15T13:00:00Z')), '2026-12-16');
 });
+
+test('review fixes: arrays are not times, old busy time makes room for new, too many bookings an hour are refused', () => {
+  assert.deepEqual(cleanConfig({ tz: 'Europe/Berlin', busy: [{ date: ['2026-12-15'], from: '10:00', to: '11:00', weekly: true }] }, NOW).config.busy, []);
+  const old = Array.from({ length: 310 }, () => ({ date: '2026-01-05', from: '10:00', to: '11:00' }));
+  const kept = cleanConfig({ tz: 'Europe/Berlin', busy: [...old, { date: '2026-12-20', from: '10:00', to: '11:00' }] }, NOW).config.busy;
+  assert.deepEqual(kept, [{ date: '2026-12-20', from: '10:00', to: '11:00', weekly: false }]);
+  const c = config();
+  const many = Array.from({ length: 30 }, (_, i) => ({ start: `2026-12-2${i % 3}T09:00:00.000Z`, end: '2026-12-29T09:30:00.000Z', created: NOW.toISOString(), cancelled: 'x' }));
+  assert.equal(cleanBooking({ start: '2026-12-15T09:00:00.000Z', name: 'А', email: 'a@b.co' }, c, many, NOW).busy, true);
+  assert.match(cleanBooking({ start: '2026-12-15T09:00:00.000Z', name: 'А', email: 'x@y.z?subject=hi' }, c, [], NOW).error, /email/);
+});
