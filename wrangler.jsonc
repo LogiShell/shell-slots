@@ -1,0 +1,13 @@
+{
+  // The Slots shell's own small server: the public booking page and its API. Content, not platform:
+  // it lives in this repository and touches nothing of the LogiShell core.
+  "name": "shell-slots",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-10-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "slots.lsh.dev", "custom_domain": true }],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "CALENDAR", "class_name": "Calendar" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Calendar"] }],
+  "observability": { "enabled": true }
+}

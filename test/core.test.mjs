@@ -97,3 +97,16 @@ test('a meeting is named by who it is with; every field may be empty', () => {
   assert.equal(S.meetingTitle({ name: '', company: 'Acme' }), 'Acme');
   assert.equal(S.meetingTitle({ name: '', company: '' }), 'Встреча');
 });
+
+test('a wall clock time in a zone becomes the right instant, across the clock change', () => {
+  assert.equal(S.instant('2026-12-15', 600, 'Europe/Berlin').toISOString(), '2026-12-15T09:00:00.000Z');
+  assert.equal(S.instant('2026-07-15', 600, 'Europe/Berlin').toISOString(), '2026-07-15T08:00:00.000Z');
+  assert.equal(S.instant('2026-12-15', 600, 'America/New_York').toISOString(), '2026-12-15T15:00:00.000Z');
+  assert.equal(S.instant('2026-03-29', 180, 'Europe/Berlin').toISOString(), '2026-03-29T01:00:00.000Z');
+});
+
+test('with a zone in the settings, the notice is counted against that zone', () => {
+  const now = new Date('2026-12-15T09:10:00Z'); // 10:10 in Berlin
+  const free = S.freeStarts(TUE, cfg({ notice: 1, tz: 'Europe/Berlin' }), [], now).map(S.fromMin);
+  assert.equal(free[0], '11:30');
+});

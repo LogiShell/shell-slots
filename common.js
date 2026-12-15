@@ -42,7 +42,25 @@
       .filter(([a, b]) => b > a);
   }
 
-  /** Start times (minutes) on that day when a meeting of settings.duration fits. */
+  /** Offset of a zone from UTC at an instant, in minutes (Lisbon in summer: 60). */
+  function zoneOffset(tz, at) {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]));
+    return (Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(at / 60000) * 60000) / 60000;
+  }
+
+  /** The instant of a wall clock time: day key and minutes in zone tz, or in the runtime's own zone without one. */
+  function instant(key, min, tz) {
+    if (!tz) return keyDate(key, min);
+    const [y, m, d] = key.split('-').map(Number);
+    const guess = Date.UTC(y, m - 1, d, Math.floor(min / 60), min % 60);
+    let at = guess - zoneOffset(tz, guess) * 60000;
+    at = guess - zoneOffset(tz, at) * 60000; // once more, for days when the clock moves
+    return new Date(at);
+  }
+
+  /** Start times (minutes) on that day when a meeting of settings.duration fits. With settings.tz the day and the
+   *  hours are read in that zone (the server); without it in the runtime's own zone (the owner's browser). */
   function freeStarts(key, settings, busy, now) {
     const day = settings.days[keyDate(key).getDay()];
     if (!day || !day.on) return [];
@@ -52,7 +70,7 @@
     const taken = busyOn(key, busy);
     const out = [];
     for (let t = from; t + len <= to; t += step) {
-      if (keyDate(key, t).getTime() < earliest) continue;
+      if (instant(key, t, settings.tz).getTime() < earliest) continue;
       if (taken.some(([a, b]) => t < b + settings.buffer && t + len > a - settings.buffer)) continue;
       out.push(t);
     }
@@ -116,7 +134,7 @@
   /** How a meeting is called in the list: who it is with, and where they are from. All of it may be empty. */
   const meetingTitle = ({ name, company } = {}) => [name, company].filter(Boolean).join(', ') || 'Встреча';
 
-  const core = { meetingTitle, watcher, toMin, fromMin, dayKey, keyDate, addDays, slotDate, DEFAULTS, withDefaults, busyOn, freeStarts, validZone, ownZone, message };
+  const core = { zoneOffset, instant, meetingTitle, watcher, toMin, fromMin, dayKey, keyDate, addDays, slotDate, DEFAULTS, withDefaults, busyOn, freeStarts, validZone, ownZone, message };
   globalThis.Slots = core;
   if (typeof document === 'undefined') return;
 
