@@ -52,7 +52,6 @@
         "title": "Брони",
         "fields": {
           "start": "datetime!",
-          "end": "datetime",
           "name": "text!",
           "email": "email!",
           "company": "text",
@@ -62,10 +61,6 @@
           "start": {
             "ru": "Когда",
             "en": "When"
-          },
-          "end": {
-            "ru": "До",
-            "en": "Until"
           },
           "name": {
             "ru": "Имя",
@@ -92,10 +87,11 @@
           "read"
         ],
         "publicFields": [
-          "start",
-          "end"
+          "start"
         ],
-        "max": 500
+        "max": 2000,
+        "step": "config.settings.duration",
+        "keepDays": 120
       },
       "config": {
         "single": true,
@@ -108,25 +104,15 @@
     "notify": [
       {
         "on": "bookings.create",
-        "to": "owner",
-        "subject": {
-          "ru": "Новая бронь в Слотах"
-        }
+        "to": "owner"
       },
       {
         "on": "bookings.create",
-        "to": "field:email",
-        "subject": {
-          "ru": "Встреча назначена",
-          "en": "Your meeting is booked"
-        }
+        "to": "field:email"
       },
       {
         "on": "bookings.cancel",
-        "to": "owner",
-        "subject": {
-          "ru": "Бронь отменена"
-        }
+        "to": "owner"
       }
     ]
   }

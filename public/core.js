@@ -64,18 +64,25 @@
     const day = settings.days[keyDate(key).getDay()];
     if (!day || !day.on) return [];
     const from = toMin(day.from), to = toMin(day.to), len = settings.duration;
-    // On the booking page (grid) starts step by the meeting length, so two booked starts never overlap and the
-    // kit's uniqueness on the start alone is enough. By hand (pick) the finer step stays.
+    // On the booking page (grid) starts sit on the kit's grid: whole multiples of the meeting length counted from
+    // 1970 in UTC. The kit refuses any other start, so two bookings never overlap. In zones with a whole hour
+    // offset that is simply 10:00, 10:30 and so on. By hand (pick) the finer step stays.
     const step = settings.grid ? len : len <= 15 ? 15 : 30;
+    let first = from;
+    if (settings.grid) {
+      const at = instant(key, from, settings.tz).getTime() / 60000;
+      first = from + ((len - (at % len)) % len);
+    }
     const earliest = now.getTime() + settings.notice * 3600e3;
     const taken = busyOn(key, busy);
     const out = [];
-    for (let t = from; t + len <= to; t += step) {
-      if (instant(key, t, settings.tz).getTime() < earliest) continue;
-      if (taken.some(([a, b]) => t < b + settings.buffer && t + len > a - settings.buffer)) continue;
+    for (let t = first; t + len <= to; t += step) {
+      const at = instant(key, t, settings.tz).getTime();
+      if (at < earliest) continue;
+      if (settings.grid && (at / 60000) % len !== 0) continue; // a day when the clock moves
       out.push(t);
     }
-    return out;
+    return out.filter((t) => !taken.some(([a, b]) => t < b + settings.buffer && t + len > a - settings.buffer));
   }
 
   // the text to send:

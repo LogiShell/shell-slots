@@ -8,7 +8,7 @@
   const L = ru ? 'ru' : 'en';
   const T = {
     ru: {
-      loading: 'Загружаю свободное время…', made: 'Сделано в LogiShell', meetWith: (n) => `Встреча с ${n}`, meet: 'Встреча',
+      loading: 'Загружаю свободное время…', made: 'Сделано в LogiShell', meetWith: (n) => `Встреча: ${n}`, meet: 'Встреча', bookLine: 'Запись на встречу',
       min: (n) => `${n} мин`, chooseDay: 'Выберите день', chooseTime: 'Выберите время', noDay: 'Слева выберите день, здесь появится время.',
       none: 'Свободного времени пока нет. Загляните позже или напишите напрямую.', yourZone: 'Время показано для пояса', zoneHint: 'Сменить пояс',
       back: 'Назад', name: 'Имя', email: 'Email', company: 'Компания', note: 'Что хотите обсудить', optional: 'необязательно',
@@ -18,7 +18,7 @@
       offline: 'Не получилось связаться. Проверьте интернет и нажмите «Ещё раз».', offlineBook: 'Не получилось связаться. Проверьте интернет и нажмите «Забронировать» ещё раз.', busy: 'Сейчас записаться нельзя. Попробуйте через час.', retry: 'Ещё раз', prev: 'Предыдущий месяц', next: 'Следующий месяц',
     },
     en: {
-      loading: 'Loading free times…', made: 'Made with LogiShell', meetWith: (n) => `Meeting with ${n}`, meet: 'Meeting',
+      loading: 'Loading free times…', made: 'Made with LogiShell', meetWith: (n) => `Meeting: ${n}`, meet: 'Meeting', bookLine: 'Book a meeting',
       min: (n) => `${n} min`, chooseDay: 'Pick a day', chooseTime: 'Pick a time', noDay: 'Pick a day on the left and the times show up here.',
       none: 'No free times right now. Check back later or write directly.', yourZone: 'Times shown for', zoneHint: 'Change time zone',
       back: 'Back', name: 'Name', email: 'Email', company: 'Company', note: 'What would you like to discuss', optional: 'optional',
@@ -81,7 +81,7 @@
     if (!cfg) return { status: 'not-ready' };
     const duration = cfg.settings.duration;
     const taken = (b.body.records || []).filter((x) => x && typeof x.start === 'string')
-      .map((x) => ({ start: x.start, end: typeof x.end === 'string' ? x.end : new Date(new Date(x.start).getTime() + duration * 60000).toISOString() }));
+      .map((x) => ({ start: x.start, end: new Date(new Date(x.start).getTime() + duration * 60000).toISOString() }));
     return { ok: true, data: { name: cfg.name, title: cfg.title, tz: cfg.tz, duration, slots: C.openSlots(cfg, taken, new Date()) } };
   }
 
@@ -93,7 +93,7 @@
     if (r.status === 'not-ready') return problem(T.notReady);
     if (!r.ok) return problem(T.offline, load);
     data = r.data;
-    document.title = data.name ? T.meetWith(data.name) : T.meet;
+    document.title = data.name ? `${T.bookLine}: ${data.name}` : T.bookLine;
     const done = keep.get();
     if (done && done.booking && done.booking.id && new Date(done.booking.end) > new Date()) {
       try {
@@ -109,7 +109,8 @@
   function header() {
     return el('div', { class: 'head' },
       el('div', { class: 'who' },
-        el('h1', { text: data.name ? T.meetWith(data.name) : T.meet }),
+        el('h1', { text: data.name || T.bookLine }),
+        data.name ? el('p', { class: 'sub', text: T.bookLine }) : null,
         data.title ? el('p', { class: 'sub', text: data.title }) : null,
         el('div', { class: 'chips' }, el('span', { class: 'chip', text: `◷ ${T.min(data.duration)}` }), el('span', { class: 'chip', text: `◎ ${zone.replace(/_/g, ' ')}` }))));
   }
@@ -196,7 +197,7 @@
       submit.disabled = true; submit.textContent = T.booking;
       let r;
       const end = new Date(new Date(time).getTime() + data.duration * 60000).toISOString();
-      const sent = { start: time, end, name: draft.name.trim(), email: draft.email.trim(), company: draft.company.trim(), note: draft.note.trim() };
+      const sent = { start: time, name: draft.name.trim(), email: draft.email.trim(), company: draft.company.trim(), note: draft.note.trim() };
       try { r = await api('/c/bookings', { method: 'POST', body: JSON.stringify({ data: sent, lang: L, tz: zone }) }); } catch { return renderForm(T.offlineBook); }
       if (r.status === 409 || (r.body && r.body.taken)) {
         try { const fresh = await fetchData(); if (fresh.ok) data = fresh.data; } catch {}
@@ -209,7 +210,7 @@
       if (r.status === 429) return renderForm(T.busy);
       if (!r.ok) return renderForm(r.body && r.body.error ? serverText(r.body.error) : T.offlineBook);
       const rec = r.body.record;
-      const done = { booking: { id: rec.id, start: rec.data.start, end: rec.data.end || end, note: rec.data.note || '' }, cancel: r.body.cancel, name: data.name, title: data.title };
+      const done = { booking: { id: rec.id, start: rec.data.start, end, note: rec.data.note || '' }, cancel: r.body.cancel, name: data.name, title: data.title };
       keep.set(done);
       renderDone(done);
     };
@@ -221,14 +222,14 @@
   const stamp = (iso) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   function icsFile(b, who, title) {
     const esc = (s) => String(s || '').replace(/\r/g, '').replace(/\\/g, '\\\\').replace(/[;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n').slice(0, 600);
-    const summary = who ? (ru ? `Встреча с ${who}` : `Meeting with ${who}`) : T.meet;
+    const summary = who ? T.meetWith(who) : T.meet;
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LogiShell//Slots//EN', 'BEGIN:VEVENT', `UID:${b.id}@kit.lsh.dev`, `DTSTAMP:${stamp(new Date().toISOString())}`,
       `DTSTART:${stamp(b.start)}`, `DTEND:${stamp(b.end)}`, `SUMMARY:${esc(summary)}`, `DESCRIPTION:${esc([title, b.note].filter(Boolean).join('\n'))}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   }
 
   function renderDone(done, cancelledNow) {
     const b = done.booking;
-    const summary = done.name ? (ru ? `Встреча с ${done.name}` : `Meeting with ${done.name}`) : T.meet;
+    const summary = done.name ? T.meetWith(done.name) : T.meet;
     const ics = URL.createObjectURL(new Blob([icsFile(b, done.name, done.title)], { type: 'text/calendar' }));
     const google = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(summary)}&dates=${stamp(b.start)}/${stamp(b.end)}&details=${encodeURIComponent([done.title, b.note].filter(Boolean).join('\n'))}`;
     if (cancelledNow) {

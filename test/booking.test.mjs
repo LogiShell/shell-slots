@@ -51,3 +51,14 @@ test('booking page: a taken start from the kit takes its slot away', () => {
   assert.ok(!openSlots(c, taken, NOW).includes('2026-12-15T09:00:00.000Z'));
   assert.ok(openSlots(c, taken, NOW).includes('2026-12-15T09:30:00.000Z'));
 });
+
+test('booking page: every start sits on the kit grid (multiples of the length since 1970 UTC), in any zone', () => {
+  for (const tz of ['Europe/Berlin', 'Asia/Kolkata', 'America/St_Johns', 'Pacific/Auckland']) {
+    for (const duration of [15, 30, 45, 60]) {
+      const c = cleanConfig({ tz, settings: { notice: 0, duration }, busy: [] }).config;
+      const slots = openSlots(c, [], NOW);
+      assert.ok(slots.length > 0, `${tz} ${duration}`);
+      for (const s of slots) assert.equal((Date.parse(s) / 60000) % duration, 0, `${tz} ${duration} ${s}`);
+    }
+  }
+});

@@ -114,7 +114,11 @@
   /** What the booking page reads: who, what, the zone, hours and busy times (no titles). */
   const config = () => {
     const p = profile();
-    return { name: p.name, title: p.title, tz: ownZone(), settings: withDefaults(read('settings', null)), busy: read('busy', []).map(({ date, from, to, weekly }) => ({ date, from, to, weekly: !!weekly })) };
+    // What is over stays in the shell: one time entries before yesterday are not sent, at most the newest 300.
+    const yesterday = core.addDays(dayKey(new Date()), -1);
+    const busy = read('busy', []).filter((b) => b && (b.weekly || b.date >= yesterday)).slice(-300)
+      .map(({ date, from, to, weekly }) => ({ date, from, to, weekly: !!weekly }));
+    return { name: p.name, title: p.title, tz: ownZone(), settings: withDefaults(read('settings', null)), busy };
   };
 
   async function push() {
@@ -140,7 +144,7 @@
   function asBooking(r) {
     const d = r.data || {};
     return {
-      id: r.id, start: d.start, end: d.end || new Date(new Date(d.start).getTime() + 30 * 60000).toISOString(),
+      id: r.id, start: d.start, end: new Date(new Date(d.start).getTime() + withDefaults(read('settings', null)).duration * 60000).toISOString(),
       name: d.name || '', email: d.email || '', company: d.company || '', note: d.note || '', created: r.created,
       ...(r.status === 'cancelled' ? { cancelled: r.updated || r.created, cancelledBy: r.cancelledBy || 'owner' } : {}),
       guestTz: r.tz || '',
@@ -156,12 +160,12 @@
     return list;
   }
 
-  /** Email state of the link: { email, state } where state is ok, idle, waiting (not sent yet) or off. */
+  /** Email state of the link: { email, state, verified }; state is ok, idle, unconfirmed, waiting (not sent yet) or off. */
   async function pullMail() {
     const cal = calendar();
     if (!cal) return null;
     const info = await call(`/api/i/${cal.id}`);
-    const mail = { email: info.ownerEmail || '', state: info.mail.state, pending: info.mail.pending, failed: info.mail.failed };
+    const mail = { email: info.ownerEmail || '', state: info.mail.state, verified: !!info.mail.verified, pending: info.mail.pending, failed: info.mail.failed };
     write('mail', mail);
     return mail;
   }

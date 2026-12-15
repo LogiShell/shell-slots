@@ -107,7 +107,10 @@
     // Sending may be off for a while (the domain is not set up yet): say it calmly, never as an error.
     const mailText = !mail ? ''
       : mail.state === 'off' ? 'Письма о бронях не приходят: email не указан. Его можно добавить ниже, в «Имя и тема на странице».'
-      : mail.state === 'waiting' ? 'Письма пока не отправляются. Брони всё равно приходят сюда, а письма уйдут, когда отправка заработает.'
+      : mail.state === 'waiting' ? (mail.verified
+        ? 'Письма пока не отправляются. Брони всё равно приходят сюда.'
+        : `Письма пока не отправляются. Когда заработают, на ${mail.email} придёт письмо со ссылкой: подтверди адрес, и начнут приходить письма о бронях.`)
+      : mail.state === 'unconfirmed' ? `Подтверди адрес по ссылке из письма на ${mail.email}, тогда начнут приходить письма о бронях.`
       : mail.state === 'ok' ? `Письма о бронях приходят на ${mail.email}.`
       : `Письма о новых бронях придут на ${mail.email}.`;
     $('mailState').hidden = !mailText;
@@ -189,7 +192,7 @@
   $('ownerEmail2').onchange = async () => {
     const v = $('ownerEmail2').value.trim();
     $('emailProblem').hidden = true;
-    try { await S.saveOwnerEmail(v); render(); S.toast(v ? 'Email сохранён' : 'Письма выключены'); }
+    try { await S.saveOwnerEmail(v); render(); S.toast(v ? 'Сохранил. Подтверди адрес по ссылке из письма.' : 'Письма выключены'); }
     catch (e) { $('emailProblem').hidden = false; $('emailProblem').textContent = e.message; }
   };
   $('copy').onclick = () => S.copy(S.calendar().link);
