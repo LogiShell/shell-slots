@@ -199,7 +199,7 @@
   const shortDay = (key) => new Intl.DateTimeFormat('ru', { weekday: 'short' }).format(S.keyDate(key)).replace('.', '');
   let pickedDay = null, shownMonth = null;
 
-  // ---- the page, as the guest sees it ----
+  // the page, as the guest sees it:
   function freeDays() {
     const cfg = grid(), busy = S.allBusy(), now = new Date(), out = new Map();
     for (let i = 0; i < 35; i++) {
@@ -257,7 +257,7 @@
   $('prev').onclick = () => { const ks = [...freeDays().keys()]; const ms = [...new Set(ks.map((k) => k.slice(0, 7)))]; shownMonth = ms[Math.max(0, ms.indexOf(shownMonth) - 1)]; pickedDay = ks.find((k) => k.startsWith(shownMonth)); drawPage(); };
   $('next').onclick = () => { const ks = [...freeDays().keys()]; const ms = [...new Set(ks.map((k) => k.slice(0, 7)))]; shownMonth = ms[Math.min(ms.length - 1, ms.indexOf(shownMonth) + 1)]; pickedDay = ks.find((k) => k.startsWith(shownMonth)); drawPage(); };
 
-  // ---- the owner's week ----
+  // the owner's week:
   function drawWeek() {
     const cfg = grid(), mine = S.busy(), all = S.allBusy(), now = new Date();
     const keys = Array.from({ length: 7 }, (_, i) => S.addDays(S.dayKey(now), i));
@@ -295,7 +295,7 @@
     }));
   }
 
-  // ---- state ----
+  // state:
   function render() {
     const cal = S.calendar();
     $('makeBtn').hidden = !!cal;
@@ -374,7 +374,7 @@
     }
   }
 
-  // ---- actions ----
+  // actions:
   const problem = (text) => { $('makeProblem').hidden = !text; $('makeProblem').textContent = text || ''; };
   $('makeBtn').onclick = async () => {
     const name = $('name').value.trim();
