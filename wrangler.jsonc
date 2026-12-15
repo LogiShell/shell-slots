@@ -1,18 +1,12 @@
 {
-  // The Slots shell's own small server: the public booking page and its API. Content, not platform:
-  // it lives in this repository and touches nothing of the LogiShell core.
+  // slots.lsh.dev, kept only so old booking links get a short page. Slots now runs on the mini app kit
+  // (LogiShell/mini-app-kit, kit.lsh.dev) and has no server of its own.
   "name": "shell-slots",
   "main": "worker/index.js",
   "compatibility_date": "2025-10-01",
   "workers_dev": false,
   "routes": [{ "pattern": "slots.lsh.dev", "custom_domain": true }],
-  "assets": { "directory": "./public", "binding": "ASSETS" },
   "durable_objects": { "bindings": [{ "name": "CALENDAR", "class_name": "Calendar" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Calendar"] }],
-  // Per visitor address, per Cloudflare location. 8801 and 8802 are this worker's own ids in the account.
-  "ratelimits": [
-    { "name": "MAKE_LIMIT", "namespace_id": "8801", "simple": { "limit": 5, "period": 60 } },
-    { "name": "BOOK_LIMIT", "namespace_id": "8802", "simple": { "limit": 10, "period": 60 } }
-  ],
   "observability": { "enabled": true }
 }
