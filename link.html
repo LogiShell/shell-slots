@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ссылка</title>
+<link rel="stylesheet" href="lsh://kit/kit.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  .link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .link .url { flex: 1 1 240px; min-width: 0; font-family: var(--font-mono); font-size: var(--text-sm); padding: 9px 12px; border-radius: 8px; background: var(--bg-2); overflow-wrap: anywhere; }
+  a.quiet { display: inline-flex; align-items: center; text-decoration: none; }
+  .who b { font-weight: 600; }
+  .new { display: inline-block; font-size: var(--text-sm); padding: 0 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); margin-left: 6px; }
+  .gone { opacity: .55; }
+  .gone .body > span:first-child { text-decoration: line-through; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Слоты</p>
+  <h1>Ссылка для записи</h1>
+  <p class="lead">Отправь ссылку. Человек сам выберет свободное время, бронь придёт сюда.</p>
+
+  <section class="surface card" id="start" hidden aria-labelledby="h-start">
+    <h2 id="h-start">Сделать ссылку</h2>
+    <form id="make">
+      <div class="row">
+        <div class="grow">
+          <label class="l" for="name">Как тебя зовут на странице</label>
+          <input class="field" id="name" autocomplete="off" placeholder="Например, Олег">
+        </div>
+        <div class="grow">
+          <label class="l" for="title">О чём встреча</label>
+          <input class="field" id="title" autocomplete="off" placeholder="Необязательно, например «Знакомство»">
+        </div>
+      </div>
+      <div class="row" style="margin-top: 12px"><button class="primary" id="makeBtn">Сделать ссылку</button></div>
+      <p class="note" id="makeProblem" role="alert" hidden></p>
+      <p class="hint">Свободное время берётся из «Часов» и «Занято». Названия твоих встреч на сервер не уходят, только время.</p>
+    </form>
+  </section>
+
+  <section class="surface card" id="ready" hidden aria-labelledby="h-ready">
+    <h2 id="h-ready">Твоя ссылка</h2>
+    <div class="link">
+      <span class="url" id="url"></span>
+      <button class="primary" id="copy" type="button">Скопировать</button>
+      <a class="quiet" id="openLink" target="_blank" rel="noopener">Открыть</a>
+    </div>
+    <p class="hint" id="sync"></p>
+    <details style="margin-top: 10px">
+      <summary class="hint" style="cursor: pointer">Имя и тема на странице</summary>
+      <div class="row" style="margin-top: 8px">
+        <div class="grow"><label class="l" for="name2">Имя</label><input class="field" id="name2" autocomplete="off"></div>
+        <div class="grow"><label class="l" for="title2">О чём встреча</label><input class="field" id="title2" autocomplete="off" placeholder="Необязательно"></div>
+      </div>
+    </details>
+  </section>
+
+  <section class="surface card" id="booked" hidden aria-labelledby="h-booked">
+    <div class="row spread"><h2 id="h-booked" style="margin: 0">Брони</h2><button class="quiet" id="refresh" type="button">Обновить</button></div>
+    <p class="empty" id="none">Пока никто не записался. Как только запишутся, бронь появится здесь и время станет занятым.</p>
+    <ul class="list" id="list"></ul>
+    <p class="note" id="pullProblem" role="alert" hidden></p>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+  const S = Slots;
+  const $ = (id) => document.getElementById(id);
+  const when = (iso) => {
+    const d = new Date(iso);
+    return `${S.dayLabel(S.dayKey(d))}, ${S.fromMin(d.getHours() * 60 + d.getMinutes())}`;
+  };
+
+  function render() {
+    const cal = S.calendar();
+    $('start').hidden = !!cal;
+    $('ready').hidden = !cal;
+    $('booked').hidden = !cal;
+    if (!cal) {
+      if (!$('name').value) $('name').value = S.profile().name;
+      return;
+    }
+    $('url').textContent = cal.link;
+    $('openLink').href = cal.link;
+    const p = S.profile();
+    if (document.activeElement !== $('name2')) $('name2').value = p.name;
+    if (document.activeElement !== $('title2')) $('title2').value = p.title;
+    const synced = S.read('synced', null);
+    $('sync').textContent = !synced ? 'Обновляю свободное время на ссылке…'
+      : synced.error ? `Ссылка не обновилась: ${synced.error}`
+      : `Свободное время на ссылке обновлено в ${new Date(synced.at).toTimeString().slice(0, 5)}, свободных слотов: ${synced.slots}.`;
+
+    const seen = S.read('seen', []);
+    const list = S.bookings().filter((b) => new Date(b.end) > new Date(Date.now() - 864e5))
+      .sort((a, b) => (a.cancelled ? 1 : 0) - (b.cancelled ? 1 : 0) || a.start.localeCompare(b.start));
+    $('none').hidden = list.length > 0;
+    $('list').replaceChildren(...list.map((b) => {
+      const extra = [b.email, b.company].filter(Boolean).join(' · ');
+      return S.el('li', { class: b.cancelled ? 'gone' : null },
+        S.el('span', { class: 'body' },
+          S.el('span', { class: 'who' }, S.el('b', { text: b.name }), !b.cancelled && !seen.includes(b.id) ? S.el('span', { class: 'new', text: 'новая' }) : null),
+          S.el('span', { class: 'when', text: when(b.start) + (b.cancelled ? (b.cancelledBy === 'guest' ? ', отменил гость' : ', отменена') : '') }),
+          extra ? S.el('span', { class: 'when', text: extra }) : null,
+          b.note ? S.el('span', { class: 'when', text: `«${b.note}»` }) : null),
+        b.cancelled ? null : S.el('div', { class: 'row' },
+          b.email ? S.el('a', { class: 'quiet', href: `mailto:${b.email}`, target: '_blank', rel: 'noopener', text: 'Написать' }) : null,
+          S.el('button', { class: 'quiet', type: 'button', text: 'Отменить', onclick: (ev) => cancel(b, ev.currentTarget) })));
+    }));
+  }
+
+  async function cancel(b, btn) {
+    if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Точно отменить?'; return; }
+    btn.disabled = true;
+    try {
+      await S.call(`/api/c/${S.calendar().id}/bookings/${b.id}`, { method: 'DELETE' });
+      await S.pull();
+      render();
+      S.toast('Отменил. Напиши человеку, что встречи не будет.');
+    } catch (e) { btn.disabled = false; btn.textContent = 'Отменить'; S.toast(e.message); }
+  }
+
+  async function refresh(quiet) {
+    if (!S.calendar()) return;
+    const before = new Set(S.bookings().map((b) => b.id));
+    try {
+      const list = await S.pull();
+      $('pullProblem').hidden = true;
+      const fresh = list.filter((b) => !before.has(b.id) && !b.cancelled);
+      if (fresh.length && before.size) S.toast(fresh.length === 1 ? `Новая бронь: ${fresh[0].name}` : `Новых броней: ${fresh.length}`);
+      render();
+      // what the person has now seen stops being new a little later
+      setTimeout(() => { S.write('seen', S.bookings().map((b) => b.id)); }, 8000);
+    } catch (e) {
+      if (!quiet) { $('pullProblem').hidden = false; $('pullProblem').textContent = `Брони не загрузились: ${e.message}`; }
+    }
+  }
+
+  $('make').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const name = $('name').value.trim();
+    if (!name) { $('makeProblem').hidden = false; $('makeProblem').textContent = 'Напиши имя, его увидят на странице.'; $('name').focus(); return; }
+    $('makeProblem').hidden = true;
+    $('makeBtn').disabled = true; $('makeBtn').textContent = 'Делаю…';
+    S.write('profile', { name, title: $('title').value.trim() });
+    try {
+      await S.createCalendar();
+      render();
+      S.toast('Ссылка готова');
+      $('copy').focus();
+    } catch (e) {
+      $('makeProblem').hidden = false; $('makeProblem').textContent = `Не получилось: ${e.message}`;
+    }
+    $('makeBtn').disabled = false; $('makeBtn').textContent = 'Сделать ссылку';
+  };
+  const saveProfile = () => S.saveProfile({ name: $('name2').value.trim() || S.profile().name, title: $('title2').value.trim() });
+  $('name2').onchange = saveProfile;
+  $('title2').onchange = saveProfile;
+  $('copy').onclick = () => S.copy(S.calendar().link);
+  $('refresh').onclick = () => refresh(false);
+
+  S.onChange(render);
+  render();
+  if (S.calendar()) { S.push().then(render); refresh(true); }
+  setInterval(() => refresh(true), 60 * 1000);
+  addEventListener('focus', () => refresh(true));
+</script>
+</body>
+</html>

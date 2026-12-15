@@ -212,12 +212,72 @@
 
   const dayLabel = (key) => new Intl.DateTimeFormat('ru', { weekday: 'short', day: 'numeric', month: 'short' }).format(keyDate(key));
 
+  // the booking link (slots.lsh.dev):
+  // The shell keeps the owner key of its calendar; the server keeps a hash of it. Hours and busy times go up after
+  // every change (without titles), bookings come down when the "Link" tool looks.
+  const API = read('api', null) || 'https://slots.lsh.dev'; // slots.api: a local server while testing
+  const calendar = () => read('calendar', null);
+  const profile = () => ({ name: '', title: '', ...read('profile', {}) });
+
+  async function call(path, opts = {}) {
+    const cal = calendar();
+    const r = await fetch(API + path, {
+      ...opts,
+      headers: { 'content-type': 'application/json', ...(cal ? { authorization: 'Bearer ' + cal.key } : {}) },
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || 'Сервер не ответил. Попробуй ещё раз.');
+    return body;
+  }
+
+  async function createCalendar() {
+    const made = await call('/api/calendars', { method: 'POST' });
+    write('calendar', made);
+    await push();
+    return made;
+  }
+
+  async function push() {
+    const cal = calendar();
+    if (!cal) return;
+    const p = profile();
+    try {
+      const r = await call(`/api/c/${cal.id}/config`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: p.name, title: p.title, tz: ownZone(), settings: withDefaults(read('settings', null)), busy: read('busy', []) }),
+      });
+      write('synced', { at: new Date().toISOString(), slots: r.slots });
+    } catch (e) {
+      write('synced', { at: new Date().toISOString(), error: e.message || 'Не получилось обновить ссылку.' });
+    }
+  }
+  let pushTimer = 0;
+  const pushSoon = () => { if (!calendar()) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 700); };
+
+  async function pull() {
+    const cal = calendar();
+    if (!cal) return [];
+    const { bookings } = await call(`/api/c/${cal.id}/bookings`);
+    write('bookings', bookings);
+    return bookings;
+  }
+
+  /** A booking as a busy stretch of the owner's own day. */
+  function bookingBusy(b) {
+    const a = new Date(b.start), z = new Date(b.end);
+    const date = dayKey(a);
+    return { id: 'bk_' + b.id, date, from: fromMin(a.getHours() * 60 + a.getMinutes()), to: dayKey(z) === date ? fromMin(z.getHours() * 60 + z.getMinutes()) : '23:59', title: b.name, booked: true };
+  }
+  const bookings = () => read('bookings', []);
+  const allBusy = () => [...read('busy', []), ...bookings().filter((b) => !b.cancelled).map(bookingBusy)];
+
   Object.assign(core, {
     read, write, uid, el, toast, copy, onChange, open, dayLabel,
+    calendar, profile, saveProfile: (p) => { write('profile', p); pushSoon(); }, createCalendar, push, pull, call, bookings, allBusy,
     settings: () => withDefaults(read('settings', null)),
-    saveSettings: (s) => write('settings', s),
+    saveSettings: (s) => { write('settings', s); pushSoon(); },
     busy: () => read('busy', []),
-    saveBusy: (list) => write('busy', list),
+    saveBusy: (list) => { write('busy', list); pushSoon(); },
     picked: () => read('picked', []),
     savePicked: (list) => write('picked', list),
   });

@@ -1,13 +1,49 @@
 {
   "id": "slots",
   "name": "Слоты",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tools": [
-    { "id": "pick", "title": "Слоты", "icon": "◷", "description": "Выбрать свободное время и получить готовый текст для отправки.", "page": "pick.html" },
-    { "id": "busy", "title": "Занято", "icon": "▦", "description": "Встречи и дела, на которые слоты не предлагаются.", "page": "busy.html" },
-    { "id": "hours", "title": "Часы", "icon": "⚙", "description": "Рабочие часы по дням недели и паузы между встречами.", "page": "hours.html" }
+    {
+      "id": "link",
+      "title": "Ссылка",
+      "icon": "↗",
+      "description": "Ссылка, по которой человек сам выбирает время, и брони, что пришли по ней.",
+      "page": "link.html"
+    },
+    {
+      "id": "pick",
+      "title": "Слоты",
+      "icon": "◷",
+      "description": "Выбрать свободное время и получить готовый текст для отправки.",
+      "page": "pick.html"
+    },
+    {
+      "id": "busy",
+      "title": "Занято",
+      "icon": "▦",
+      "description": "Встречи и дела, на которые слоты не предлагаются.",
+      "page": "busy.html"
+    },
+    {
+      "id": "hours",
+      "title": "Часы",
+      "icon": "⚙",
+      "description": "Рабочие часы по дням недели и паузы между встречами.",
+      "page": "hours.html"
+    }
   ],
   "shells": [
-    { "id": "main", "title": "Слоты", "description": "Ответить на «когда ты можешь» за десять секунд.", "tools": ["pick", "busy", "hours"], "home": "pick" }
+    {
+      "id": "main",
+      "title": "Слоты",
+      "description": "Ссылка для записи и ответ на «когда ты можешь» за десять секунд.",
+      "tools": [
+        "link",
+        "pick",
+        "busy",
+        "hours"
+      ],
+      "home": "link"
+    }
   ]
 }

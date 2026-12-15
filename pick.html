@@ -127,7 +127,7 @@
   }
 
   function renderDays() {
-    const cfg = S.settings(), busy = S.busy(), now = new Date();
+    const cfg = S.settings(), busy = S.allBusy(), now = new Date();
     const picked = new Set(livePicks(cfg, busy, now));
     const first = S.addDays(S.dayKey(now), week * 7);
     const keys = Array.from({ length: 7 }, (_, i) => S.addDays(first, i));
