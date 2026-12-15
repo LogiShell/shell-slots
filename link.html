@@ -24,6 +24,7 @@
 
   <section class="surface card" id="start" hidden aria-labelledby="h-start">
     <h2 id="h-start">Сделать ссылку</h2>
+    <p class="note" id="moved" hidden>Ссылки теперь живут на kit.lsh.dev. Старая ссылка больше не принимает брони: сделай новую и отправь её вместо старой.</p>
     <form id="make">
       <div class="row">
         <div class="grow">
@@ -33,6 +34,12 @@
         <div class="grow">
           <label class="l" for="title">О чём встреча</label>
           <input class="field" id="title" autocomplete="off" placeholder="Необязательно, например «Знакомство»">
+        </div>
+      </div>
+      <div class="row" style="margin-top: 12px">
+        <div class="grow">
+          <label class="l" for="ownerEmail">Email для писем о бронях</label>
+          <input class="field" id="ownerEmail" type="email" autocomplete="email" placeholder="Необязательно, брони видны и здесь">
         </div>
       </div>
       <div class="row" style="margin-top: 12px"><button class="primary" id="makeBtn">Сделать ссылку</button></div>
@@ -49,12 +56,17 @@
       <a class="quiet" id="openLink" target="_blank" rel="noopener">Открыть</a>
     </div>
     <p class="hint" id="sync"></p>
+    <p class="hint" id="mailState" hidden></p>
     <details style="margin-top: 10px">
       <summary class="hint" style="cursor: pointer">Имя и тема на странице</summary>
       <div class="row" style="margin-top: 8px">
         <div class="grow"><label class="l" for="name2">Имя</label><input class="field" id="name2" autocomplete="off"></div>
         <div class="grow"><label class="l" for="title2">О чём встреча</label><input class="field" id="title2" autocomplete="off" placeholder="Необязательно"></div>
       </div>
+      <div class="row" style="margin-top: 8px">
+        <div class="grow"><label class="l" for="ownerEmail2">Email для писем о бронях</label><input class="field" id="ownerEmail2" type="email" autocomplete="email" placeholder="Необязательно"></div>
+      </div>
+      <p class="note" id="emailProblem" role="alert" hidden></p>
     </details>
   </section>
 
@@ -65,6 +77,7 @@
     <p class="note" id="pullProblem" role="alert" hidden></p>
   </section>
 </main>
+<script src="public/core.js"></script>
 <script src="common.js"></script>
 <script>
   const S = Slots;
@@ -77,6 +90,7 @@
   function render() {
     const cal = S.calendar();
     $('start').hidden = !!cal;
+    $('moved').hidden = !S.oldCalendar();
     $('ready').hidden = !cal;
     $('booked').hidden = !cal;
     if (!cal) {
@@ -88,6 +102,16 @@
     const p = S.profile();
     if (document.activeElement !== $('name2')) $('name2').value = p.name;
     if (document.activeElement !== $('title2')) $('title2').value = p.title;
+    const mail = S.mail();
+    if (document.activeElement !== $('ownerEmail2')) $('ownerEmail2').value = mail ? mail.email : S.read('owner', {}).email || '';
+    // Sending may be off for a while (the domain is not set up yet): say it calmly, never as an error.
+    const mailText = !mail ? ''
+      : mail.state === 'off' ? 'Письма о бронях не приходят: email не указан. Его можно добавить ниже, в «Имя и тема на странице».'
+      : mail.state === 'waiting' ? 'Письма пока не отправляются. Брони всё равно приходят сюда, а письма уйдут, когда отправка заработает.'
+      : mail.state === 'ok' ? `Письма о бронях приходят на ${mail.email}.`
+      : `Письма о новых бронях придут на ${mail.email}.`;
+    $('mailState').hidden = !mailText;
+    $('mailState').textContent = mailText;
     const synced = S.read('synced', null);
     $('sync').textContent = !synced ? 'Обновляю свободное время на ссылке…'
       : synced.error ? `Ссылка не обновилась: ${synced.error}`
@@ -115,7 +139,7 @@
     if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Точно отменить?'; return; }
     btn.disabled = true;
     try {
-      await S.call(`/api/c/${S.calendar().id}/bookings/${b.id}`, { method: 'DELETE' });
+      await S.call(`/api/i/${S.calendar().id}/c/bookings/${b.id}`, { method: 'DELETE' });
       await S.pull();
       render();
       S.toast('Отменил. Напиши человеку, что встречи не будет.');
@@ -127,6 +151,7 @@
     const before = new Set(S.bookings().map((b) => b.id));
     try {
       const list = await S.pull();
+      S.pullMail().then(render).catch(() => {});
       $('pullProblem').hidden = true;
       const fresh = list.filter((b) => !before.has(b.id) && !b.cancelled);
       if (fresh.length && before.size) S.toast(fresh.length === 1 ? `Новая бронь: ${fresh[0].name}` : `Новых броней: ${fresh.length}`);
@@ -141,12 +166,15 @@
   $('make').onsubmit = async (ev) => {
     ev.preventDefault();
     const name = $('name').value.trim();
+    const ownerEmail = $('ownerEmail').value.trim();
+    if (ownerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) { $('makeProblem').hidden = false; $('makeProblem').textContent = 'Проверь email или оставь поле пустым.'; $('ownerEmail').focus(); return; }
     if (!name) { $('makeProblem').hidden = false; $('makeProblem').textContent = 'Напиши имя, его увидят на странице.'; $('name').focus(); return; }
     $('makeProblem').hidden = true;
     $('makeBtn').disabled = true; $('makeBtn').textContent = 'Делаю…';
     S.write('profile', { name, title: $('title').value.trim() });
     try {
-      await S.createCalendar();
+      await S.createCalendar(ownerEmail);
+      S.pullMail().then(render).catch(() => {});
       render();
       S.toast('Ссылка готова');
       $('copy').focus();
@@ -158,6 +186,12 @@
   const saveProfile = () => S.saveProfile({ name: $('name2').value.trim() || S.profile().name, title: $('title2').value.trim() });
   $('name2').onchange = saveProfile;
   $('title2').onchange = saveProfile;
+  $('ownerEmail2').onchange = async () => {
+    const v = $('ownerEmail2').value.trim();
+    $('emailProblem').hidden = true;
+    try { await S.saveOwnerEmail(v); render(); S.toast(v ? 'Email сохранён' : 'Письма выключены'); }
+    catch (e) { $('emailProblem').hidden = false; $('emailProblem').textContent = e.message; }
+  };
   $('copy').onclick = () => S.copy(S.calendar().link);
   $('refresh').onclick = () => refresh(false);
 

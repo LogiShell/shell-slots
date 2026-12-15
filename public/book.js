@@ -1,6 +1,9 @@
 // The public booking page: pick a day and a time in your own zone, say who you are, get it in your calendar.
+// Served by kit.lsh.dev at /a/slots/<instance>/. The kit keeps the owner's config and the bookings; free times are
+// counted here, in the guest's browser, with the same core the owner's shell uses (core.js).
 (() => {
-  const id = (location.pathname.match(/\/c\/([a-z0-9]{10})/) || [])[1];
+  const id = (location.pathname.match(/\/a\/[a-z0-9-]+\/([a-km-np-z2-9]{10})(\/|$)/) || [])[1];
+  const C = globalThis.Slots;
   const ru = /^ru|^uk|^be|^kk/i.test(navigator.language || '');
   const L = ru ? 'ru' : 'en';
   const T = {
@@ -26,7 +29,8 @@
     },
   }[L];
   // Server messages are Russian; an English guest gets a plain English sentence instead.
-  const serverText = (e) => (ru ? e : ({ 'Напишите имя.': 'Please write your name.', 'Проверьте email.': 'Please check the email.', 'Это время уже занято. Выберите другое.': 'This time was just taken. Please pick another one.' })[e] || 'Something went wrong. Please try again.');
+  const TAKEN = ru ? 'Это время уже занято. Выберите другое.' : 'This time was just taken. Please pick another one.';
+  const serverText = (e) => (ru ? e : ({ 'Напишите имя.': 'Please write your name.', 'Проверьте email.': 'Please check the email.' })[e] || 'Something went wrong. Please try again.');
   document.documentElement.lang = L;
   document.querySelectorAll('[data-t]').forEach((n) => { n.textContent = T[n.dataset.t]; });
 
@@ -58,7 +62,7 @@
   const longWhen = (iso) => `${fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso))}, ${timeOf(iso)}`;
 
   async function api(path, opts = {}) {
-    const r = await fetch(`/api/c/${id}${path}`, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
+    const r = await fetch(`/api/i/${id}${path}`, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
     const body = await r.json().catch(() => ({}));
     return { ok: r.ok, status: r.status, body };
   }
@@ -67,21 +71,35 @@
     show(el('section', { class: 'surface sheet' }, el('p', { class: 'muted', text }), retry && el('div', { class: 'actions' }, el('button', { class: 'ghost', type: 'button', text: T.retry, onclick: retry }))));
   }
 
+  /** The owner's config and the taken times from the kit, and the free slots counted from them:
+   *  { ok, data } or { status } when something is missing. */
+  async function fetchData() {
+    const [c, b] = await Promise.all([api('/c/config'), api('/c/bookings')]);
+    if (c.status === 404) return { status: 404 };
+    if (!c.ok || !b.ok) return { status: 500 };
+    const cfg = c.body.data && C.cleanConfig(c.body.data).config;
+    if (!cfg) return { status: 'not-ready' };
+    const duration = cfg.settings.duration;
+    const taken = (b.body.records || []).filter((x) => x && typeof x.start === 'string')
+      .map((x) => ({ start: x.start, end: typeof x.end === 'string' ? x.end : new Date(new Date(x.start).getTime() + duration * 60000).toISOString() }));
+    return { ok: true, data: { name: cfg.name, title: cfg.title, tz: cfg.tz, duration, slots: C.openSlots(cfg, taken, new Date()) } };
+  }
+
   async function load() {
     if (!id) return problem(T.notFound);
     let r;
-    try { r = await api(''); } catch { return problem(T.offline, load); }
+    try { r = await fetchData(); } catch { return problem(T.offline, load); }
     if (r.status === 404) return problem(T.notFound);
+    if (r.status === 'not-ready') return problem(T.notReady);
     if (!r.ok) return problem(T.offline, load);
-    if (!r.body.ready) return problem(T.notReady);
-    data = r.body;
+    data = r.data;
     document.title = data.name ? T.meetWith(data.name) : T.meet;
     const done = keep.get();
     if (done && done.booking && done.booking.id && new Date(done.booking.end) > new Date()) {
       try {
-        const r = await api(`/bookings/${done.booking.id}`, { headers: { 'x-cancel-token': done.cancel } });
-        if (r.ok && !r.body.booking.cancelled) return renderDone(done);
-        if (r.ok && r.body.booking.cancelled) { keep.set(null); return renderDone(done, true); }
+        const r = await api(`/c/bookings/${done.booking.id}`, { headers: { 'x-cancel-token': done.cancel } });
+        if (r.ok && r.body.record.status !== 'cancelled') return renderDone(done);
+        if (r.ok && r.body.record.status === 'cancelled') { keep.set(null); return renderDone(done, true); }
       } catch { return renderDone(done); }
     }
     keep.set(null);
@@ -177,18 +195,21 @@
       if (!/^[^\s@?&#<>"]+@[^\s@?&#<>"/]+\.[^\s@?&#<>"/]+$/.test(draft.email.trim())) return renderForm(serverText('Проверьте email.'));
       submit.disabled = true; submit.textContent = T.booking;
       let r;
-      try { r = await api('/book', { method: 'POST', body: JSON.stringify({ start: time, ...draft, tz: zone }) }); } catch { return renderForm(T.offlineBook); }
-      if (r.body && r.body.taken) {
-        try { const fresh = await api(''); if (fresh.ok && fresh.body.ready) data = fresh.body; } catch {}
+      const end = new Date(new Date(time).getTime() + data.duration * 60000).toISOString();
+      const sent = { start: time, end, name: draft.name.trim(), email: draft.email.trim(), company: draft.company.trim(), note: draft.note.trim() };
+      try { r = await api('/c/bookings', { method: 'POST', body: JSON.stringify({ data: sent, lang: L, tz: zone }) }); } catch { return renderForm(T.offlineBook); }
+      if (r.status === 409 || (r.body && r.body.taken)) {
+        try { const fresh = await fetchData(); if (fresh.ok) data = fresh.data; } catch {}
         time = null;
         renderPick();
-        const note = el('p', { class: 'note', role: 'alert', text: serverText(r.body.error) });
+        const note = el('p', { class: 'note', role: 'alert', text: TAKEN });
         app.querySelector('.sheet').prepend(note);
         return;
       }
       if (r.status === 429) return renderForm(T.busy);
       if (!r.ok) return renderForm(r.body && r.body.error ? serverText(r.body.error) : T.offlineBook);
-      const done = { booking: r.body.booking, cancel: r.body.cancel, name: r.body.name, title: r.body.title };
+      const rec = r.body.record;
+      const done = { booking: { id: rec.id, start: rec.data.start, end: rec.data.end || end, note: rec.data.note || '' }, cancel: r.body.cancel, name: data.name, title: data.title };
       keep.set(done);
       renderDone(done);
     };
@@ -201,7 +222,7 @@
   function icsFile(b, who, title) {
     const esc = (s) => String(s || '').replace(/\r/g, '').replace(/\\/g, '\\\\').replace(/[;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n').slice(0, 600);
     const summary = who ? (ru ? `Встреча с ${who}` : `Meeting with ${who}`) : T.meet;
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LogiShell//Slots//EN', 'BEGIN:VEVENT', `UID:${b.id}@slots.lsh.dev`, `DTSTAMP:${stamp(new Date().toISOString())}`,
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LogiShell//Slots//EN', 'BEGIN:VEVENT', `UID:${b.id}@kit.lsh.dev`, `DTSTAMP:${stamp(new Date().toISOString())}`,
       `DTSTART:${stamp(b.start)}`, `DTEND:${stamp(b.end)}`, `SUMMARY:${esc(summary)}`, `DESCRIPTION:${esc([title, b.note].filter(Boolean).join('\n'))}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   }
 
@@ -220,7 +241,7 @@
       if (cancel.dataset.armed !== '1') { cancel.dataset.armed = '1'; cancel.textContent = T.sure; return; }
       cancel.disabled = true;
       try {
-        const r = await api(`/bookings/${b.id}`, { method: 'DELETE', headers: { 'x-cancel-token': done.cancel } });
+        const r = await api(`/c/bookings/${b.id}`, { method: 'DELETE', headers: { 'x-cancel-token': done.cancel } });
         if (!r.ok && r.status !== 404) throw new Error();
         keep.set(null);
         renderDone(done, true);

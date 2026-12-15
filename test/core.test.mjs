@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-vm.runInThisContext(readFileSync(new URL('../common.js', import.meta.url), 'utf8'));
+vm.runInThisContext(readFileSync(new URL('../public/core.js', import.meta.url), 'utf8'));
 const S = globalThis.Slots;
 const cfg = (over = {}) => ({ ...S.withDefaults(null), notice: 0, ...over });
 const longAgo = new Date(2026, 0, 1);

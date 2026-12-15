@@ -1,7 +1,7 @@
 {
   "id": "slots",
   "name": "Слоты",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "tools": [
     {
       "id": "link",
@@ -45,5 +45,89 @@
       ],
       "home": "link"
     }
-  ]
+  ],
+  "service": {
+    "collections": {
+      "bookings": {
+        "title": "Брони",
+        "fields": {
+          "start": "datetime!",
+          "end": "datetime",
+          "name": "text!",
+          "email": "email!",
+          "company": "text",
+          "note": "long"
+        },
+        "labels": {
+          "start": {
+            "ru": "Когда",
+            "en": "When"
+          },
+          "end": {
+            "ru": "До",
+            "en": "Until"
+          },
+          "name": {
+            "ru": "Имя",
+            "en": "Name"
+          },
+          "email": {
+            "ru": "Email",
+            "en": "Email"
+          },
+          "company": {
+            "ru": "Компания",
+            "en": "Company"
+          },
+          "note": {
+            "ru": "Тема",
+            "en": "Topic"
+          }
+        },
+        "unique": [
+          "start"
+        ],
+        "public": [
+          "create",
+          "read"
+        ],
+        "publicFields": [
+          "start",
+          "end"
+        ],
+        "max": 500
+      },
+      "config": {
+        "single": true,
+        "title": "Настройки ссылки",
+        "public": [
+          "read"
+        ]
+      }
+    },
+    "notify": [
+      {
+        "on": "bookings.create",
+        "to": "owner",
+        "subject": {
+          "ru": "Новая бронь в Слотах"
+        }
+      },
+      {
+        "on": "bookings.create",
+        "to": "field:email",
+        "subject": {
+          "ru": "Встреча назначена",
+          "en": "Your meeting is booked"
+        }
+      },
+      {
+        "on": "bookings.cancel",
+        "to": "owner",
+        "subject": {
+          "ru": "Бронь отменена"
+        }
+      }
+    ]
+  }
 }

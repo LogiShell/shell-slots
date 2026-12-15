@@ -1,141 +1,10 @@
-// Shared part of the Slots tools: what is kept, how free time is counted, how the text to send is written.
+// The shell side of Slots: what is kept, small DOM helpers, and the link on kit.lsh.dev.
+// The pure core (free time, the text to send) is public/core.js, loaded before this file.
 // Everything the person enters lives in localStorage under "slots.*": per shell, in their own browser.
 (() => {
   const P = 'slots.';
-  const pad = (n) => String(n).padStart(2, '0');
-
-  // time:
-  // A day is a key "YYYY-MM-DD" in the person's own zone; a time is minutes from midnight.
-  const toMin = (s) => { const [h, m] = String(s).split(':').map(Number); return h * 60 + (m || 0); };
-  const fromMin = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
-  const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const keyDate = (key, min = 0) => {
-    const [y, m, d] = key.split('-').map(Number);
-    return new Date(y, m - 1, d, Math.floor(min / 60), min % 60);
-  };
-  const addDays = (key, n) => { const d = keyDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
-  const slotDate = (slot) => { const [key, time] = slot.split('T'); return keyDate(key, toMin(time)); };
-
-  // settings:
-  const workday = (on) => ({ on, from: '10:00', to: '18:00' });
-  const DEFAULTS = {
-    days: { 0: workday(false), 1: workday(true), 2: workday(true), 3: workday(true), 4: workday(true), 5: workday(true), 6: workday(false) },
-    duration: 30, // minutes of one meeting
-    buffer: 0,    // minutes kept free around a busy time
-    notice: 2,    // hours from now before the first slot offered
-    lang: 'en',   // language of the text to send
-  };
-  function withDefaults(stored) {
-    const s = { ...DEFAULTS, ...(stored || {}) };
-    s.days = {};
-    for (let i = 0; i < 7; i++) s.days[i] = { ...DEFAULTS.days[i], ...((stored && stored.days && stored.days[i]) || {}) };
-    return s;
-  }
-
-  // free time:
-  /** Busy stretches of one day as [from, to] in minutes. A weekly one repeats on its weekday from its date on. */
-  function busyOn(key, busy) {
-    const weekday = keyDate(key).getDay();
-    return busy
-      .filter((b) => b.date === key || (b.weekly && b.date <= key && keyDate(b.date).getDay() === weekday))
-      .map((b) => [toMin(b.from), toMin(b.to)])
-      .filter(([a, b]) => b > a);
-  }
-
-  /** Offset of a zone from UTC at an instant, in minutes (Lisbon in summer: 60). */
-  function zoneOffset(tz, at) {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
-    const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]));
-    return (Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(at / 60000) * 60000) / 60000;
-  }
-
-  /** The instant of a wall clock time: day key and minutes in zone tz, or in the runtime's own zone without one. */
-  function instant(key, min, tz) {
-    if (!tz) return keyDate(key, min);
-    const [y, m, d] = key.split('-').map(Number);
-    const guess = Date.UTC(y, m - 1, d, Math.floor(min / 60), min % 60);
-    let at = guess - zoneOffset(tz, guess) * 60000;
-    at = guess - zoneOffset(tz, at) * 60000; // once more, for days when the clock moves
-    return new Date(at);
-  }
-
-  /** Start times (minutes) on that day when a meeting of settings.duration fits. With settings.tz the day and the
-   *  hours are read in that zone (the server); without it in the runtime's own zone (the owner's browser). */
-  function freeStarts(key, settings, busy, now) {
-    const day = settings.days[keyDate(key).getDay()];
-    if (!day || !day.on) return [];
-    const from = toMin(day.from), to = toMin(day.to), len = settings.duration;
-    const step = len <= 15 ? 15 : 30;
-    const earliest = now.getTime() + settings.notice * 3600e3;
-    const taken = busyOn(key, busy);
-    const out = [];
-    for (let t = from; t + len <= to; t += step) {
-      if (instant(key, t, settings.tz).getTime() < earliest) continue;
-      if (taken.some(([a, b]) => t < b + settings.buffer && t + len > a - settings.buffer)) continue;
-      out.push(t);
-    }
-    return out;
-  }
-
-  // the text to send:
-  const validZone = (tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return !!tz; } catch { return false; } };
-  const ownZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-  function zoneLabel(tz, at) {
-    const city = tz.split('/').pop().replace(/_/g, ' ');
-    let offset = '';
-    try {
-      offset = new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'shortOffset' })
-        .formatToParts(at).find((p) => p.type === 'timeZoneName').value;
-    } catch {}
-    return { city, offset };
-  }
-
-  // "Tue, 15 Dec" in every browser: built from parts, because the joined form differs between engines.
-  function dayText(fmt, d) {
-    const part = (type) => (fmt.formatToParts(d).find((p) => p.type === type) || {}).value || '';
-    return `${part('weekday')}, ${part('day')} ${part('month')}`;
-  }
-
-  /** The message with the chosen slots, written in the zone of the person who will read it. */
-  function message(picked, { lang, tz, duration }) {
-    if (!picked.length) return '';
-    const zone = validZone(tz) ? tz : ownZone();
-    const locale = lang === 'ru' ? 'ru' : 'en-GB';
-    const dates = picked.map(slotDate).sort((a, b) => a - b);
-    const dayFmt = new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' });
-    const keyFmt = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
-    const timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    const days = new Map();
-    for (const d of dates) {
-      const k = keyFmt.format(d);
-      if (!days.has(k)) days.set(k, { label: dayText(dayFmt, d), times: [] });
-      days.get(k).times.push(timeFmt.format(d));
-    }
-    const { city, offset } = zoneLabel(zone, dates[0]);
-    const lines = [...days.values()].map((d) => `${d.label}: ${d.times.join(', ')}`);
-    if (lang === 'ru') {
-      return [`Могу в это время (по ${duration} минут, часовой пояс ${city}, ${offset}):`, ...lines, 'Какое удобнее?'].join('\n');
-    }
-    return [`Here are the times that work for me (${duration} min each, ${city} time, ${offset}):`, ...lines, 'Which one suits you?'].join('\n');
-  }
-
-  // redraw only on a real change:
-  /** Remembers what the page last drew from. changed() is true only when the data differs from that: a focus or a
-   *  return to the tab must not redraw, or the button under the person's pointer or keyboard focus is replaced. */
-  function watcher(read) {
-    let seen = read();
-    return {
-      changed() { const now = read(); if (now === seen) return false; seen = now; return true; },
-      mark() { seen = read(); },
-    };
-  }
-
-  /** How a meeting is called in the list: who it is with, and where they are from. All of it may be empty. */
-  const meetingTitle = ({ name, company } = {}) => [name, company].filter(Boolean).join(', ') || 'Встреча';
-
-  const core = { zoneOffset, instant, meetingTitle, watcher, toMin, fromMin, dayKey, keyDate, addDays, slotDate, DEFAULTS, withDefaults, busyOn, freeStarts, validZone, ownZone, message };
-  globalThis.Slots = core;
+  const core = globalThis.Slots;
+  const { watcher, dayKey, keyDate, fromMin, withDefaults, ownZone } = core;
   if (typeof document === 'undefined') return;
 
   // storage and small DOM helpers:
@@ -212,11 +81,14 @@
 
   const dayLabel = (key) => new Intl.DateTimeFormat('ru', { weekday: 'short', day: 'numeric', month: 'short' }).format(keyDate(key));
 
-  // the booking link (slots.lsh.dev):
-  // The shell keeps the owner key of its calendar; the server keeps a hash of it. Hours and busy times go up after
-  // every change (without titles), bookings come down when the "Link" tool looks.
-  const API = read('api', null) || 'https://slots.lsh.dev'; // slots.api: a local server while testing
-  const calendar = () => read('calendar', null);
+  // the booking link (kit.lsh.dev):
+  // The link is an instance of the shared mini app kit. The shell keeps its owner key; the kit keeps a hash of it.
+  // Hours and busy times go up as the single "config" record after every change (without titles), bookings come
+  // down when the "Link" tool looks. The schema is the `service` block of this repository's logishell.json.
+  const API = read('api', null) || 'https://kit.lsh.dev'; // slots.api: a local kit while testing
+  // A link made on the old slots.lsh.dev server has no `kit` mark; it is kept aside as oldCalendar.
+  const calendar = () => { const c = read('calendar', null); return c && c.kit ? c : null; };
+  const oldCalendar = () => { const c = read('calendar', null); return c && !c.kit ? c : null; };
   const profile = () => ({ name: '', title: '', ...read('profile', {}) });
 
   async function call(path, opts = {}) {
@@ -231,23 +103,28 @@
     return body;
   }
 
-  async function createCalendar() {
-    const made = await call('/api/calendars', { method: 'POST' });
-    write('calendar', made);
+  async function createCalendar(ownerEmail) {
+    const made = await call('/api/instances', { method: 'POST', body: JSON.stringify({ app: 'slots', ownerEmail: ownerEmail || undefined, tz: ownZone() }) });
+    write('calendar', { id: made.id, key: made.key, link: made.link, kit: true });
+    write('owner', { email: ownerEmail || '' });
     await push();
-    return made;
+    return calendar();
   }
+
+  /** What the booking page reads: who, what, the zone, hours and busy times (no titles). */
+  const config = () => {
+    const p = profile();
+    return { name: p.name, title: p.title, tz: ownZone(), settings: withDefaults(read('settings', null)), busy: read('busy', []).map(({ date, from, to, weekly }) => ({ date, from, to, weekly: !!weekly })) };
+  };
 
   async function push() {
     const cal = calendar();
     if (!cal) return;
-    const p = profile();
     try {
-      const r = await call(`/api/c/${cal.id}/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ name: p.name, title: p.title, tz: ownZone(), settings: withDefaults(read('settings', null)), busy: read('busy', []) }),
-      });
-      write('synced', { at: new Date().toISOString(), slots: r.slots });
+      const data = config();
+      await call(`/api/i/${cal.id}/c/config`, { method: 'PUT', body: JSON.stringify({ data }) });
+      const clean = core.cleanConfig(data).config;
+      write('synced', { at: new Date().toISOString(), slots: core.openSlots(clean, bookings(), new Date()).length });
     } catch (e) {
       write('synced', { at: new Date().toISOString(), error: e.message || 'Не получилось обновить ссылку.' });
     }
@@ -259,12 +136,41 @@
   addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
+  /** A kit record as a booking of this shell. */
+  function asBooking(r) {
+    const d = r.data || {};
+    return {
+      id: r.id, start: d.start, end: d.end || new Date(new Date(d.start).getTime() + 30 * 60000).toISOString(),
+      name: d.name || '', email: d.email || '', company: d.company || '', note: d.note || '', created: r.created,
+      ...(r.status === 'cancelled' ? { cancelled: r.updated || r.created, cancelledBy: r.cancelledBy || 'owner' } : {}),
+      guestTz: r.tz || '',
+    };
+  }
+
   async function pull() {
     const cal = calendar();
     if (!cal) return [];
-    const { bookings } = await call(`/api/c/${cal.id}/bookings`);
-    write('bookings', bookings);
-    return bookings;
+    const { records } = await call(`/api/i/${cal.id}/c/bookings`);
+    const list = records.filter((r) => r.data && r.data.start).map(asBooking);
+    write('bookings', list);
+    return list;
+  }
+
+  /** Email state of the link: { email, state } where state is ok, idle, waiting (not sent yet) or off. */
+  async function pullMail() {
+    const cal = calendar();
+    if (!cal) return null;
+    const info = await call(`/api/i/${cal.id}`);
+    const mail = { email: info.ownerEmail || '', state: info.mail.state, pending: info.mail.pending, failed: info.mail.failed };
+    write('mail', mail);
+    return mail;
+  }
+
+  async function saveOwnerEmail(email) {
+    const cal = calendar();
+    if (!cal) return;
+    await call(`/api/i/${cal.id}`, { method: 'PATCH', body: JSON.stringify({ ownerEmail: email || null, tz: ownZone() }) });
+    return pullMail();
   }
 
   /** A booking as a busy stretch of the owner's own day. */
@@ -278,7 +184,8 @@
 
   Object.assign(core, {
     read, write, uid, el, toast, copy, onChange, open, dayLabel,
-    calendar, profile, saveProfile: (p) => { write('profile', p); pushSoon(); }, createCalendar, push, pull, call, bookings, allBusy,
+    calendar, oldCalendar, profile, saveProfile: (p) => { write('profile', p); pushSoon(); }, createCalendar, push, pull, call, bookings, allBusy,
+    pullMail, saveOwnerEmail, mail: () => read('mail', null),
     settings: () => withDefaults(read('settings', null)),
     saveSettings: (s) => { write('settings', s); pushSoon(); },
     busy: () => read('busy', []),
