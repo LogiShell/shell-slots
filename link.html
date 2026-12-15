@@ -182,8 +182,13 @@
     $('makeBtn').disabled = true; $('makeBtn').textContent = 'Делаю…';
     S.write('profile', { name, title: $('title').value.trim() });
     try {
-      await S.createCalendar(ownerEmail);
+      const made = await S.createCalendar(ownerEmail);
       S.pullMail().then(render).catch(() => {});
+      if (made.emailError) {
+        $('emailProblem').hidden = false;
+        $('emailProblem').textContent = `${made.emailError} Ссылка работает, email пока не сохранён.`;
+        $('emailProblem').closest('details').open = true;
+      }
       render();
       S.toast('Ссылка готова');
       $('copy').focus();

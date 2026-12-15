@@ -106,9 +106,10 @@
   async function createCalendar(ownerEmail) {
     const made = await call('/api/instances', { method: 'POST', body: JSON.stringify({ app: 'slots', ownerEmail: ownerEmail || undefined, tz: ownZone() }) });
     write('calendar', { id: made.id, key: made.key, link: made.link, kit: true });
-    write('owner', { email: ownerEmail || '' });
+    // Over its daily cap the kit keeps no address and says so: the tool shows that sentence.
+    write('owner', { email: made.emailError ? '' : ownerEmail || '' });
     await push();
-    return calendar();
+    return { ...calendar(), emailError: made.emailError || '' };
   }
 
   /** What the booking page reads: who, what, the zone, hours and busy times (no titles). */
