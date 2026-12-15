@@ -3,7 +3,7 @@
 A LogiShell shell for "when are you free?", made as content: this repository only, nothing of the LogiShell core.
 
 * Open the shell: https://shell.lsh.dev/s/LogiShell/shell-slots
-* "Ссылка" makes a booking link (https://slots.lsh.dev/c/<id>). A guest picks a day and a time in their own zone,
+* "Ссылка" makes a booking link (https://kit.lsh.dev/a/slots/<id>/). A guest picks a day and a time in their own zone,
   leaves name and email (company and topic optional), gets an .ics and a Google Calendar link, and can cancel.
   The booking shows up in "Ссылка" and that time is no longer offered.
 * "Слоты" picks free times by hand and writes a text to send, in the reader's zone.
@@ -12,16 +12,26 @@ A LogiShell shell for "when are you free?", made as content: this repository onl
 ## Parts
 
 * `*.html`, `common.js`, `common.css`: the shell tools. Data in `localStorage` under `slots.*`, the owner key of
-  the link included (the server keeps only its hash).
-* `worker/`: the small server at slots.lsh.dev. One Durable Object per calendar, so two guests cannot take the same
-  minute. Rate limits per address. `worker/rules.js` is pure and tested.
-* `public/`: the booking page a guest opens.
+  the link included (the kit keeps only its hash).
+* `public/`: the booking page a guest opens, and `public/core.js`, the pure core (free time, the text to send)
+  that the tools and the page share. Served by the mini app kit at `https://kit.lsh.dev/a/slots/<id>/`.
+* The `service` block in `logishell.json`: bookings (unique `start`, public create and read of `start` and `end`),
+  the owner's config as one public record, and the emails (owner on a new or cancelled booking, guest on a new
+  one). Slots has no server of its own: records, emails and the page live in LogiShell/mini-app-kit.
+* `worker/`: only a short page at slots.lsh.dev for links made before the move.
+
+## Known trade off
+
+The kit checks types and uniqueness, not working hours. The booking page offers only free times, and starts step
+by the meeting length, so two bookings never overlap; but someone calling the kit by hand could book a time
+outside the hours or over a busy stretch. The owner sees it in "Ссылка" and can cancel it. Busy stretches (times
+only, no titles) are readable by anyone with the link, since the page counts free time in the guest's browser.
 
 ## Work on it
 
 * Tests: `npm test` (runs `TZ=Europe/Lisbon node --test`).
 * Shell preview: `node ~/.claude/skills/logishell-shell/preview.mjs .`
-* Server locally: `pnpm dlx wrangler@4 dev --port 8799`, and set `slots.api` in the shell's localStorage to
-  `"http://127.0.0.1:8799"`.
-* Deploy the server: `npm run deploy` (Cloudflare token from Doppler, project logishell). The shell itself is live
-  as soon as `main` is pushed.
+* Kit locally: see "Work on it" in LogiShell/mini-app-kit, then set `slots.api` in the shell's localStorage to
+  `"http://localhost:8790"`.
+* The shell and the booking page are live as soon as `main` is pushed. `npm run deploy` only updates the old
+  link page at slots.lsh.dev.
