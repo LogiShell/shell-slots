@@ -9,7 +9,7 @@ export const MAX_BOOKINGS = 500;   // rows kept per calendar, cancelled ones inc
 export const MAX_PER_HOUR = 30;    // new bookings per calendar per hour
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const EMAIL = /^[^\s@?&#/\\<>"']+@[^\s@?&#/\\<>"']+\.[^\s@?&#/\\<>"']+$/;
+const EMAIL = /^[^\s@?&#<>"]+@[^\s@?&#<>"/]+\.[^\s@?&#<>"/]+$/;
 const str = (v) => typeof v === 'string';
 
 const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '');
@@ -89,7 +89,9 @@ export function cleanBooking(body, config, bookings, now) {
   const name = text(body.name, 80), email = text(body.email, 120);
   if (!name) return { error: 'Напишите имя.' };
   if (!EMAIL.test(email)) return { error: 'Проверьте email.' };
-  if (bookings.length >= MAX_BOOKINGS || bookings.filter((b) => now - new Date(b.created) < 3600e3).length >= MAX_PER_HOUR) {
+  // Cancelled rows do not count: booking and cancelling in a loop must not lock the calendar for real guests.
+  const live = bookings.filter((b) => !b.cancelled);
+  if (live.length >= MAX_BOOKINGS || live.filter((b) => now - new Date(b.created) < 3600e3).length >= MAX_PER_HOUR) {
     return { error: 'Сейчас записаться нельзя. Попробуйте через час.', busy: true };
   }
   const start = text(body.start, 40);

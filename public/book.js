@@ -174,7 +174,7 @@
     form.onsubmit = async (ev) => {
       ev.preventDefault();
       if (!draft.name.trim()) return renderForm(serverText('Напишите имя.'));
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) return renderForm(serverText('Проверьте email.'));
+      if (!/^[^\s@?&#<>"]+@[^\s@?&#<>"/]+\.[^\s@?&#<>"/]+$/.test(draft.email.trim())) return renderForm(serverText('Проверьте email.'));
       submit.disabled = true; submit.textContent = T.booking;
       let r;
       try { r = await api('/book', { method: 'POST', body: JSON.stringify({ start: time, ...draft, tz: zone }) }); } catch { return renderForm(T.offlineBook); }

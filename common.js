@@ -222,6 +222,7 @@
   async function call(path, opts = {}) {
     const cal = calendar();
     const r = await fetch(API + path, {
+      keepalive: true,
       ...opts,
       headers: { 'content-type': 'application/json', ...(cal ? { authorization: 'Bearer ' + cal.key } : {}) },
     });

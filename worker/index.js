@@ -103,8 +103,8 @@ export class Calendar extends DurableObject {
         return json({ ok: true, slots: openSlots(r.config, bookings, now).length });
       }
       case 'POST book': {
-        // Keep what is still to come and the last month of the past.
-        const keep = bookings.filter((b) => new Date(b.end) > new Date(now.getTime() - 30 * 864e5));
+        // Keep what is still to come and the last month of the past; a cancelled row only for a day.
+        const keep = bookings.filter((b) => new Date(b.end) > new Date(now.getTime() - 30 * 864e5) && !(b.cancelled && now - new Date(b.cancelled) > 864e5));
         const r = cleanBooking(sent, config, keep, now);
         if (r.error) return fail(r.taken ? 409 : r.busy ? 429 : 400, r.error, r.taken ? { taken: true } : {});
         const booking = { id: randomId(12), ...r.booking, cancelHash };
@@ -155,11 +155,11 @@ export default {
     if (api) {
       if (!ID.test(api[1])) return fail(404, 'Такой ссылки нет.');
       if (/\/init\/?$/.test(url.pathname)) return fail(404, 'Не нашёл.');
-      if (req.method === 'POST' && env.BOOK_LIMIT && !(await env.BOOK_LIMIT.limit({ key: ip })).success) return fail(429, 'Слишком часто. Попробуйте через минуту.');
+      if (['POST', 'DELETE'].includes(req.method) && env.BOOK_LIMIT && !(await env.BOOK_LIMIT.limit({ key: ip })).success) return fail(429, 'Слишком часто. Попробуйте через минуту.');
       const stub = env.CALENDAR.get(env.CALENDAR.idFromName(api[1]));
       return stub.fetch(req);
     }
-    if (/^\/c\/[a-z0-9]{10}\/?$/.test(url.pathname) && req.method === 'GET') {
+    if (/^\/c\/[a-z0-9]{10}\/?$/.test(url.pathname) && ['GET', 'HEAD'].includes(req.method)) {
       const page = await env.ASSETS.fetch(new Request(new URL('/book', url), req));
       return new Response(page.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
     }
