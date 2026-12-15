@@ -165,7 +165,7 @@
     const cal = calendar();
     if (!cal) return null;
     const info = await call(`/api/i/${cal.id}`);
-    const mail = { email: info.ownerEmail || '', state: info.mail.state, verified: !!info.mail.verified, pending: info.mail.pending, failed: info.mail.failed };
+    const mail = { email: info.ownerEmail || '', state: info.mail.state, verified: !!info.mail.verified, confirmSent: info.mail.confirmSent !== false, pending: info.mail.pending, failed: info.mail.failed };
     write('mail', mail);
     return mail;
   }

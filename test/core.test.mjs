@@ -1,4 +1,5 @@
-// Run: TZ=Europe/Lisbon node --test
+// Run: node --test. The tests set their own zone, so they pass on any machine.
+process.env.TZ = 'Europe/Lisbon';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

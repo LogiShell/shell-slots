@@ -57,6 +57,7 @@
     </div>
     <p class="hint" id="sync"></p>
     <p class="hint" id="mailState" hidden></p>
+    <div class="row" id="resendRow" hidden><button class="quiet" id="resend" type="button">Прислать письмо для подтверждения</button></div>
     <details style="margin-top: 10px">
       <summary class="hint" style="cursor: pointer">Имя и тема на странице</summary>
       <div class="row" style="margin-top: 8px">
@@ -105,7 +106,10 @@
     const mail = S.mail();
     if (document.activeElement !== $('ownerEmail2')) $('ownerEmail2').value = mail ? mail.email : S.read('owner', {}).email || '';
     // Sending may be off for a while (the domain is not set up yet): say it calmly, never as an error.
+    // An address saved before confirmation existed never got the email: ask to save it again.
+    const needsResave = !!mail && !!mail.email && !mail.verified && mail.confirmSent === false;
     const mailText = !mail ? ''
+      : needsResave ? `Сохрани email ещё раз, чтобы на ${mail.email} пришло письмо для подтверждения: без него письма о бронях не приходят.`
       : mail.state === 'off' ? 'Письма о бронях не приходят: email не указан. Его можно добавить ниже, в «Имя и тема на странице».'
       : mail.state === 'waiting' ? (mail.verified
         ? 'Письма пока не отправляются. Брони всё равно приходят сюда.'
@@ -113,6 +117,8 @@
       : mail.state === 'unconfirmed' ? `Подтверди адрес по ссылке из письма на ${mail.email}, тогда начнут приходить письма о бронях.`
       : mail.state === 'ok' ? `Письма о бронях приходят на ${mail.email}.`
       : `Письма о новых бронях придут на ${mail.email}.`;
+    $('resendRow').hidden = !(mail && mail.email && !mail.verified);
+    $('resend').textContent = needsResave ? 'Сохранить email ещё раз' : 'Прислать письмо ещё раз';
     $('mailState').hidden = !mailText;
     $('mailState').textContent = mailText;
     const synced = S.read('synced', null);
@@ -194,6 +200,15 @@
     $('emailProblem').hidden = true;
     try { await S.saveOwnerEmail(v); render(); S.toast(v ? 'Сохранил. Подтверди адрес по ссылке из письма.' : 'Письма выключены'); }
     catch (e) { $('emailProblem').hidden = false; $('emailProblem').textContent = e.message; }
+  };
+  $('resend').onclick = async () => {
+    const mail = S.mail();
+    if (!mail || !mail.email) return;
+    $('resend').disabled = true;
+    $('emailProblem').hidden = true;
+    try { await S.saveOwnerEmail(mail.email); render(); S.toast('Письмо для подтверждения отправлено.'); }
+    catch (e) { $('emailProblem').hidden = false; $('emailProblem').textContent = e.message; $('emailProblem').closest('details').open = true; }
+    $('resend').disabled = false;
   };
   $('copy').onclick = () => S.copy(S.calendar().link);
   $('refresh').onclick = () => refresh(false);

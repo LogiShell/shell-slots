@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "TZ=Europe/Lisbon node --test",
+    "test": "node --test",
     "dev": "pnpm dlx wrangler@4 dev",
     "deploy": "doppler run --project logishell --config dev -- pnpm dlx wrangler@4 deploy"
   }
