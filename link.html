@@ -183,7 +183,7 @@
 
   <section class="surface card pad" id="setupMail" aria-labelledby="h-mail" style="max-width: 560px">
     <div class="label-row"><h2 id="h-mail">Брони на почту</h2><span class="hint">необязательно</span></div>
-    <input class="field" id="ownerEmailNew" type="email" autocomplete="email" placeholder="email">
+    <input class="field" id="ownerEmailNew" type="email" autocomplete="email" placeholder="email" aria-labelledby="h-mail">
     <p class="hint">Брони в любом случае видны здесь. Письма придут, когда подтвердишь адрес.</p>
   </section>
 </main>
@@ -234,8 +234,8 @@
       return;
     }
     if (!pickedDay || !days.has(pickedDay)) pickedDay = keys[0];
-    if (!shownMonth) shownMonth = pickedDay.slice(0, 7);
     const months = [...new Set(keys.map((k) => k.slice(0, 7)))];
+    if (!shownMonth || !months.includes(shownMonth)) shownMonth = pickedDay.slice(0, 7);
     const mi = months.indexOf(shownMonth);
     $('prev').disabled = mi <= 0;
     $('next').disabled = mi < 0 || mi >= months.length - 1;
@@ -395,7 +395,10 @@
     } catch (e) { problem(`Не получилось: ${e.message}`); }
     $('makeBtn').disabled = false; $('makeBtn').textContent = 'Опубликовать ссылку';
   };
-  $('name').addEventListener('input', () => { problem(''); drawPage(); });
+  // Before publishing, what is typed is the draft: keep it, so a redraw never puts an old name back.
+  const keepDraft = () => { if (!S.calendar()) S.write('profile', { name: $('name').value.trim(), title: $('title').value.trim() }); };
+  $('name').addEventListener('input', () => { problem(''); keepDraft(); drawPage(); });
+  $('title').addEventListener('input', keepDraft);
   const saveProfile = () => { if (S.calendar()) S.saveProfile({ name: $('name').value.trim() || S.profile().name, title: $('title').value.trim() }); };
   $('name').onchange = saveProfile;
   $('title').onchange = saveProfile;
@@ -424,7 +427,7 @@
       const me = await window.logishell.id.whoami();
       if (!me || !me.signedIn || !me.email) return;
       if (!$('ownerEmailNew').value) $('ownerEmailNew').value = me.email;
-      if (!$('name').value && !S.profile().name) { const guess = me.email.split('@')[0].split(/[._+-]/)[0]; if (guess) { $('name').value = guess.charAt(0).toUpperCase() + guess.slice(1); drawPage(); } }
+      if (!$('name').value && !S.profile().name) { const guess = me.email.split('@')[0].split(/[._+-]/)[0]; if (guess && guess.length > 1 && /^[a-zа-яё]+$/i.test(guess)) { $('name').value = guess.charAt(0).toUpperCase() + guess.slice(1); drawPage(); } }
     } catch {}
   }
 
