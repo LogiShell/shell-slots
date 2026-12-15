@@ -8,229 +8,325 @@
 <link rel="stylesheet" href="common.css">
 <style>
   [hidden] { display: none !important; }
-  main { max-width: 1180px; }
-  .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
-  @media (max-width: 920px) { .split { grid-template-columns: 1fr; } }
-  .card { margin: 0 0 20px; }
-  .card.pad { padding: 22px 24px; }
-  .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
+  body { padding-top: 28px; }
+  main { max-width: 1120px; margin: 0 auto; }
+
+  /* top: what this is, and the one action */
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin: 0 0 22px; }
+  .top h1 { margin: 2px 0 4px; font-size: 28px; letter-spacing: -0.02em; }
+  .top p { margin: 0; color: var(--ink-2); max-width: 52ch; }
+  .publish { height: 46px; padding: 0 26px; font-size: var(--text-md); border-radius: 12px; box-shadow: 0 8px 24px -10px var(--accent); }
+  .linkbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; border-radius: 12px; background: var(--surface); box-shadow: var(--glass-shadow); max-width: 100%; }
+  .pill .live { width: 8px; height: 8px; border-radius: 50%; background: var(--pos); box-shadow: 0 0 0 4px color-mix(in oklch, var(--pos), transparent 80%); flex: 0 0 auto; }
+  .pill code { font: 500 var(--text-base) var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .pill .primary { height: 34px; }
+  a.quiet { display: inline-flex; align-items: center; text-decoration: none; height: 46px; padding: 0 16px; border-radius: 12px; }
+
+  /* the page itself, as the guest sees it */
+  .page { display: grid; grid-template-columns: 330px minmax(0, 1fr); border-radius: 18px; overflow: hidden; margin: 0 0 22px; }
+  .profile { padding: 30px 28px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+  .avatar { width: 56px; height: 56px; border-radius: 16px; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; margin: 0 0 16px; }
+  .edit { width: 100%; border: 1px dashed transparent; border-radius: 8px; background: transparent; padding: 2px 6px; margin-left: -7px; outline: none; color: var(--ink); }
+  .edit:hover { border-color: var(--border-strong); }
+  .edit:focus { border-color: var(--accent); background: var(--bg-1); border-style: solid; }
+  .edit::placeholder { color: var(--ink-3); }
+  .edit.name { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; height: 40px; }
+  .edit.topic { font-size: var(--text-md); color: var(--ink-2); height: 30px; }
+  .meta { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 0; color: var(--ink-2); }
+  .meta .row1 { display: flex; align-items: center; gap: 10px; }
+  .meta .ico { width: 18px; text-align: center; color: var(--ink-3); }
+  .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--bg-2); gap: 2px; }
+  .seg button { height: 28px; min-width: 38px; padding: 0 8px; white-space: nowrap; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font: 500 var(--text-sm) var(--font-mono); color: var(--ink-2); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px color-mix(in oklch, var(--ink), transparent 85%); }
+  .tip { margin-top: auto; padding-top: 22px; font-size: var(--text-sm); color: var(--ink-3); }
+
+  .picker { padding: 30px 28px; display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 26px; }
+  .picker h3 { font-size: var(--text-md); margin: 0 0 16px; }
+  .mhead { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; }
+  .mhead b { font-weight: 600; text-transform: capitalize; }
+  .mhead button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; cursor: pointer; color: var(--ink-2); font-size: 16px; }
+  .mhead button:hover:not(:disabled) { background: var(--bg-2); }
+  .mhead button:disabled { opacity: .3; cursor: default; }
+  .wd, .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+  .wd span { font: 500 var(--text-mono) var(--font-mono); letter-spacing: var(--tracking-mono); text-transform: uppercase; color: var(--ink-3); padding: 6px 0; }
+  .cal > * { aspect-ratio: 1; max-height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--text-base); color: var(--ink-3); border: 0; background: transparent; margin: 0 auto; width: 100%; max-width: 46px; }
+  .cal button { cursor: pointer; color: var(--accent-text); font-weight: 600; background: color-mix(in oklch, var(--accent), transparent 86%); }
+  .cal button:hover { background: color-mix(in oklch, var(--accent), transparent 72%); }
+  .cal button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .times { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow: auto; padding-right: 2px; }
+  .times .t { height: 44px; flex: 0 0 auto; border-radius: 10px; border: 1px solid color-mix(in oklch, var(--accent), transparent 40%); background: transparent; color: var(--accent-text); font: 600 var(--text-base) var(--font-mono); }
+  .times .empty { color: var(--ink-3); font-size: var(--text-sm); }
+  .zone { margin: 16px 0 0; font-size: var(--text-sm); color: var(--ink-3); }
+
+  /* under the page */
+  .below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+  .card.pad { padding: 22px 24px; margin: 0; }
+  .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
   .label-row h2 { margin: 0; }
-  .step { font: 500 var(--text-mono) var(--font-mono); letter-spacing: var(--tracking-mono); text-transform: uppercase; color: var(--ink-3); }
-  .stack > * + * { margin-top: 14px; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip-btn { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-1); cursor: pointer; font: 500 var(--text-sm) var(--font-mono); color: var(--ink-2); }
-  .chip-btn:hover { border-color: var(--accent); color: var(--ink); }
-  .chip-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .big { height: 44px; padding: 0 22px; font-size: var(--text-md); width: 100%; }
-  .fine { color: var(--ink-3); font-size: var(--text-sm); margin: 10px 0 0; }
-
-  /* guest preview */
-  .preview { padding: 0; overflow: hidden; }
-  .preview-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg-1); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
-  .addr { flex: 1; min-width: 0; text-align: center; font: var(--text-sm) var(--font-mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .preview-body { padding: 22px 24px 24px; }
-  .pv-name { font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.01em; margin: 0; overflow-wrap: anywhere; }
-  .pv-name.placeholder { color: var(--ink-3); }
-  .pv-sub { color: var(--ink-2); margin: 2px 0 0; }
-  .pv-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 18px; }
-  .tag { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-1); color: var(--ink-2); font-size: var(--text-sm); }
-  .pv-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-  @media (max-width: 520px) { .pv-days { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pv-days > :nth-child(n+4) { display: none; } }
-  .pv-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .pv-day b { font: 500 var(--text-mono) var(--font-mono); letter-spacing: var(--tracking-mono); text-transform: uppercase; color: var(--ink-3); text-align: center; }
-  .pv-day b span { display: block; font: 600 var(--text-md) var(--font-sans); color: var(--ink); letter-spacing: 0; text-transform: none; }
-  .pv-slot { height: 30px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-1); display: flex; align-items: center; justify-content: center; font: 500 var(--text-sm) var(--font-mono); color: var(--ink); }
-  .pv-more { text-align: center; font-size: var(--text-sm); color: var(--ink-3); }
-  .pv-none { text-align: center; font-size: var(--text-sm); color: var(--ink-3); padding: 6px 0; }
-
-  /* your link */
-  .url { font: 500 var(--text-md) var(--font-mono); padding: 14px 16px; border-radius: 10px; background: var(--bg-2); overflow-wrap: anywhere; margin: 0 0 12px; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  a.quiet { display: inline-flex; align-items: center; text-decoration: none; }
-  .status { margin: 14px 0 0; padding: 0; list-style: none; }
-  .status li { display: flex; gap: 8px; align-items: flex-start; color: var(--ink-2); font-size: var(--text-sm); padding: 3px 0; }
-  .status li::before { content: ''; flex: 0 0 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--pos); }
+  .status { margin: 0 0 18px; padding: 0; list-style: none; display: flex; gap: 18px; flex-wrap: wrap; }
+  .status li { display: flex; gap: 8px; align-items: center; color: var(--ink-2); font-size: var(--text-sm); }
+  .status li::before { content: ''; flex: 0 0 7px; height: 7px; border-radius: 50%; background: var(--pos); }
   .status li.wait::before { background: var(--accent); }
   .status li.bad::before { background: var(--neg); }
-  details.more { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
-  details.more summary { cursor: pointer; color: var(--ink-2); font-size: var(--text-sm); }
+  .mailrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--border); }
+  .mailrow label { color: var(--ink-2); font-size: var(--text-sm); }
+  .mailrow .field { flex: 1 1 200px; width: auto; height: 32px; }
 
-  @media (max-width: 520px) { .url { font-size: var(--text-base); padding: 12px; } .card.pad { padding: 18px 16px; } }
-
-  /* week */
-  .week { display: flex; flex-direction: column; gap: 10px; }
-  .wrow { display: grid; grid-template-columns: 74px minmax(0, 1fr) 70px; gap: 10px; align-items: center; }
-  .wrow .d { font-size: var(--text-sm); color: var(--ink-2); }
-  .wrow .d b { color: var(--ink); font-weight: 600; }
-  .wrow .n { font: var(--text-sm) var(--font-mono); color: var(--ink-3); text-align: right; }
-  .track { position: relative; height: 30px; border-radius: 8px; background: var(--bg-1); border: 1px solid var(--border); overflow: hidden; }
-  .track.off { background: transparent; border-style: dashed; }
-  .track.off::after { content: 'выходной'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--text-sm); color: var(--ink-3); }
-  .seg { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; }
-  .seg.free { background: color-mix(in oklch, var(--pos), transparent 72%); }
-  .seg.busy { background: var(--bg-2); background-image: repeating-linear-gradient(135deg, var(--border) 0 4px, transparent 4px 8px); }
-  .seg.booked { background: var(--accent); color: var(--accent-ink); font-size: var(--text-mono); font-weight: 700; min-width: 18px; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; box-shadow: 0 0 0 2px var(--surface); }
-  .hours { display: grid; grid-template-columns: 74px minmax(0, 1fr) 70px; gap: 10px; }
-  .ticks { position: relative; height: 16px; }
-  .ticks span { position: absolute; transform: translateX(-50%); font: var(--text-mono) var(--font-mono); color: var(--ink-3); white-space: nowrap; }
-  .ticks span:first-child { transform: none; }
-  .ticks span:last-child { transform: translateX(-100%); }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 14px 0 0; font-size: var(--text-sm); color: var(--ink-3); }
-  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
-  @media (max-width: 520px) { .wrow, .hours { grid-template-columns: 56px minmax(0, 1fr); } .wrow .n, .hours > :last-child { display: none; } }
-
-  /* bookings */
   .who b { font-weight: 600; }
   .new { display: inline-block; font-size: var(--text-sm); padding: 0 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); margin-left: 6px; }
   .gone { opacity: .55; }
   .gone .body > span:first-child { text-decoration: line-through; }
+
+  .week { display: flex; flex-direction: column; gap: 9px; }
+  .wrow, .hours { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .wrow .d { font-size: var(--text-sm); color: var(--ink-2); }
+  .wrow .d b { color: var(--ink); font-weight: 600; }
+  .track { position: relative; height: 26px; border-radius: 7px; background: var(--bg-1); border: 1px solid var(--border); overflow: hidden; }
+  .track.off { background: transparent; border-style: dashed; }
+  .track.off::after { content: 'выходной'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--text-sm); color: var(--ink-3); }
+  .bar { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; }
+  .bar.free { background: color-mix(in oklch, var(--pos), transparent 72%); }
+  .bar.busy { background-image: repeating-linear-gradient(135deg, var(--border-strong) 0 3px, transparent 3px 7px); }
+  .bar.booked { background: var(--accent); color: var(--accent-ink); font-size: var(--text-mono); font-weight: 700; min-width: 18px; display: flex; align-items: center; justify-content: center; overflow: hidden; box-shadow: 0 0 0 2px var(--surface); }
+  .ticks { position: relative; height: 14px; }
+  .ticks span { position: absolute; transform: translateX(-50%); font: var(--text-mono) var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+  .ticks span:first-child { transform: none; }
+  .ticks span:last-child { transform: translateX(-100%); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 12px 0 0; font-size: var(--text-sm); color: var(--ink-3); }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; position: static; }
+
+  @media (max-width: 960px) {
+    .page { grid-template-columns: 1fr; }
+    .profile { border-right: 0; border-bottom: 1px solid var(--border); }
+    .below { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 620px) {
+    .picker { grid-template-columns: 1fr; padding: 22px 16px; }
+    .profile { padding: 22px 18px; }
+    .times { flex-direction: row; flex-wrap: wrap; max-height: none; }
+    .times .t { flex: 1 1 80px; }
+    .top .publish, .linkbar, .pill { width: 100%; }
+    .card.pad { padding: 18px 16px; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <p class="eyebrow">Слоты</p>
-  <h1>Ссылка для записи</h1>
-  <p class="lead">Отправь ссылку. Человек сам выберет свободное время, бронь придёт сюда.</p>
-
-  <div class="split" id="setup" hidden>
-    <section class="surface card pad" id="start" aria-labelledby="h-start">
-      <div class="label-row"><h2 id="h-start">Сделать ссылку</h2><span class="step">минута</span></div>
-      <p class="note" id="moved" hidden>Ссылки теперь живут на kit.lsh.dev. Старая ссылка больше не принимает брони: сделай новую и отправь её вместо старой.</p>
-      <form id="make" class="stack">
-        <div>
-          <label class="l" for="name">Как тебя зовут на странице</label>
-          <input class="field" id="name" autocomplete="off" placeholder="Например, Олег">
-        </div>
-        <div>
-          <label class="l" for="title">О чём встреча <span class="hint" style="display: inline">· необязательно</span></label>
-          <input class="field" id="title" autocomplete="off" placeholder="Например, знакомство">
-        </div>
-        <div>
-          <span class="l" id="l-dur">Длина встречи</span>
-          <div class="chips" role="group" aria-labelledby="l-dur" id="durations"></div>
-        </div>
-        <div>
-          <label class="l" for="ownerEmail">Куда присылать брони <span class="hint" style="display: inline">· необязательно</span></label>
-          <input class="field" id="ownerEmail" type="email" autocomplete="email" placeholder="email">
-        </div>
-        <button class="primary big" id="makeBtn">Сделать ссылку</button>
-        <p class="note" id="makeProblem" role="alert" hidden></p>
-      </form>
-      <p class="fine">Свободное время берётся из «Часов» и «Занято». На сервер уходит только время, без названий твоих встреч.</p>
-    </section>
-
-    <section class="surface card preview" aria-label="Так ссылку увидит гость">
-      <div class="preview-bar" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="addr">kit.lsh.dev/a/slots/…</span></div>
-      <div class="preview-body">
-        <p class="step" style="margin: 0 0 12px">Так увидит гость</p>
-        <p class="pv-name" id="pvName"></p>
-        <p class="pv-sub" id="pvSub"></p>
-        <div class="pv-tags" id="pvTags"></div>
-        <div class="pv-days" id="pvDays"></div>
-      </div>
-    </section>
-  </div>
-
-  <div class="split" id="live" hidden>
+  <div class="top">
     <div>
-      <section class="surface card pad" id="ready" aria-labelledby="h-ready">
-        <div class="label-row"><h2 id="h-ready">Твоя ссылка</h2><span class="step" id="durNow"></span></div>
-        <div class="url" id="url"></div>
-        <div class="actions">
-          <button class="primary" id="copy" type="button">Скопировать</button>
-          <a class="quiet" id="openLink" target="_blank" rel="noopener">Открыть как гость</a>
-        </div>
-        <ul class="status">
-          <li id="sync"></li>
-          <li id="mailState" hidden></li>
-        </ul>
-        <div class="row" id="resendRow" hidden style="margin-top: 8px"><button class="quiet" id="resend" type="button">Прислать письмо ещё раз</button></div>
-        <details class="more">
-          <summary>Имя, тема, длина и почта</summary>
-          <div class="stack" style="margin-top: 12px">
-            <div class="row">
-              <div class="grow"><label class="l" for="name2">Имя</label><input class="field" id="name2" autocomplete="off"></div>
-              <div class="grow"><label class="l" for="title2">О чём встреча</label><input class="field" id="title2" autocomplete="off" placeholder="Необязательно"></div>
-            </div>
-            <div><span class="l" id="l-dur2">Длина встречи</span><div class="chips" role="group" aria-labelledby="l-dur2" id="durations2"></div></div>
-            <div><label class="l" for="ownerEmail2">Куда присылать брони</label><input class="field" id="ownerEmail2" type="email" autocomplete="email" placeholder="Необязательно"></div>
-            <p class="note" id="emailProblem" role="alert" hidden></p>
-          </div>
-        </details>
-      </section>
-
-      <section class="surface card pad" id="booked" aria-labelledby="h-booked">
-        <div class="label-row"><h2 id="h-booked">Брони</h2><button class="quiet" id="refresh" type="button">Обновить</button></div>
-        <p class="empty" id="none">Пока никто не записался. Бронь появится здесь, и это время сразу станет занятым.</p>
-        <ul class="list" id="list"></ul>
-        <p class="note" id="pullProblem" role="alert" hidden></p>
-      </section>
+      <p class="eyebrow">Слоты</p>
+      <h1>Твоя страница записи</h1>
+      <p id="topText">Так её увидит гость. Имя, тему и длину меняй прямо на ней.</p>
     </div>
+    <button class="primary publish" id="makeBtn" type="button">Опубликовать ссылку</button>
+    <div class="linkbar" id="linkbar" hidden>
+      <span class="pill"><span class="live" aria-hidden="true"></span><code id="url"></code><button class="primary" id="copy" type="button">Скопировать</button></span>
+      <a class="quiet" id="openLink" target="_blank" rel="noopener">Открыть</a>
+    </div>
+  </div>
+  <p class="note" id="moved" hidden>Ссылки теперь живут на kit.lsh.dev. Старая ссылка больше не принимает брони: опубликуй новую и отправь её вместо старой.</p>
+  <p class="note" id="makeProblem" role="alert" hidden></p>
 
+  <section class="surface page" aria-label="Страница записи">
+    <div class="profile">
+      <div class="avatar" id="avatar" aria-hidden="true">?</div>
+      <input class="edit name" id="name" autocomplete="off" placeholder="Твоё имя" aria-label="Имя на странице">
+      <p class="eyebrow" style="margin: 6px 0 2px">Запись на встречу</p>
+      <input class="edit topic" id="title" autocomplete="off" placeholder="Тема, необязательно" aria-label="О чём встреча">
+      <div class="meta">
+        <div class="row1"><span class="ico" aria-hidden="true">◷</span><div class="seg" role="group" aria-label="Длина встречи" id="durations"></div><span>мин</span></div>
+        <div class="row1"><span class="ico" aria-hidden="true">◎</span><span id="zone"></span></div>
+        <div class="row1"><span class="ico" aria-hidden="true">✉</span><span>Подтверждение придёт гостю на почту</span></div>
+      </div>
+      <p class="tip">Свободное время берётся из «Часов» и «Занято». На сервер уходит только время, без названий твоих встреч.</p>
+    </div>
+    <div class="picker">
+      <div>
+        <h3>Выбери день</h3>
+        <div class="mhead"><button type="button" id="prev" aria-label="Предыдущий месяц">‹</button><b id="month"></b><button type="button" id="next" aria-label="Следующий месяц">›</button></div>
+        <div class="wd" aria-hidden="true" id="wd"></div>
+        <div class="cal" id="cal"></div>
+      </div>
+      <div>
+        <h3 id="dayTitle">Время</h3>
+        <div class="times" id="times"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="below" id="live" hidden>
+    <section class="surface card pad" id="booked" aria-labelledby="h-booked">
+      <div class="label-row"><h2 id="h-booked">Брони</h2><button class="quiet" id="refresh" type="button">Обновить</button></div>
+      <ul class="status"><li id="sync"></li><li id="mailState" hidden></li></ul>
+      <p class="empty" id="none">Пока никто не записался. Бронь появится здесь, и это время сразу станет занятым.</p>
+      <ul class="list" id="list"></ul>
+      <p class="note" id="pullProblem" role="alert" hidden></p>
+      <div class="mailrow">
+        <label for="ownerEmail">Брони на почту</label>
+        <input class="field" id="ownerEmail" type="email" autocomplete="email" placeholder="email, необязательно">
+        <button class="quiet" id="resend" type="button" hidden>Прислать письмо ещё раз</button>
+      </div>
+      <p class="note" id="emailProblem" role="alert" hidden></p>
+    </section>
     <section class="surface card pad" aria-labelledby="h-week">
       <div class="label-row"><h2 id="h-week">Твоя неделя</h2><button class="quiet" type="button" id="toHours">Часы</button></div>
-      <div class="hours" aria-hidden="true"><div></div><div class="ticks" id="ticks"></div><div></div></div>
+      <div class="hours" aria-hidden="true"><div></div><div class="ticks" id="ticks"></div></div>
       <div class="week" id="week"></div>
       <div class="legend" aria-hidden="true">
-        <span><i class="seg free" style="position: static; display: inline-block"></i>свободно для гостей</span>
-        <span><i class="seg booked" style="position: static; display: inline-block; padding: 0"></i>бронь</span>
-        <span><i class="seg busy" style="position: static; display: inline-block"></i>занято</span>
+        <span><i class="bar free"></i>свободно</span>
+        <span><i class="bar booked" style="min-width: 0"></i>бронь</span>
+        <span><i class="bar busy"></i>занято</span>
       </div>
     </section>
   </div>
+
+  <section class="surface card pad" id="setupMail" aria-labelledby="h-mail" style="max-width: 560px">
+    <div class="label-row"><h2 id="h-mail">Брони на почту</h2><span class="hint">необязательно</span></div>
+    <input class="field" id="ownerEmailNew" type="email" autocomplete="email" placeholder="email">
+    <p class="hint">Брони в любом случае видны здесь. Письма придут, когда подтвердишь адрес.</p>
+  </section>
 </main>
 <script src="public/core.js"></script>
 <script src="common.js"></script>
 <script>
   const S = Slots;
   const $ = (id) => document.getElementById(id);
-  const when = (iso) => {
-    const d = new Date(iso);
-    return `${S.dayLabel(S.dayKey(d))}, ${S.fromMin(d.getHours() * 60 + d.getMinutes())}`;
-  };
+  const DURS = [15, 30, 45, 60];
+  const grid = () => ({ ...S.settings(), grid: true, tz: S.ownZone() });
+  const when = (iso) => { const d = new Date(iso); return `${S.dayLabel(S.dayKey(d))}, ${S.fromMin(d.getHours() * 60 + d.getMinutes())}`; };
+  const dayNum = (key) => String(S.keyDate(key).getDate());
+  const shortDay = (key) => new Intl.DateTimeFormat('ru', { weekday: 'short' }).format(S.keyDate(key)).replace('.', '');
+  let pickedDay = null, shownMonth = null;
 
-  function render() {
-    const cal = S.calendar();
-    $('setup').hidden = !!cal;
-    $('moved').hidden = !S.oldCalendar();
-    $('live').hidden = !cal;
-    drawDurations();
-    if (!cal) {
-      if (!$('name').value && document.activeElement !== $('name')) $('name').value = S.profile().name;
-      drawPreview();
+  // ---- the page, as the guest sees it ----
+  function freeDays() {
+    const cfg = grid(), busy = S.allBusy(), now = new Date(), out = new Map();
+    for (let i = 0; i < 35; i++) {
+      const key = S.addDays(S.dayKey(now), i);
+      const free = S.freeStarts(key, cfg, busy, now);
+      if (free.length) out.set(key, free);
+    }
+    return out;
+  }
+
+  function drawPage() {
+    const p = S.profile();
+    const name = (document.activeElement === $('name') ? $('name').value : p.name || $('name').value).trim();
+    if (document.activeElement !== $('name') && p.name) $('name').value = p.name;
+    if (document.activeElement !== $('title') && S.calendar()) $('title').value = p.title || '';
+    $('avatar').textContent = name ? name.charAt(0).toUpperCase() : '?';
+    $('zone').textContent = S.ownZone().replace(/_/g, ' ');
+    const now = S.settings().duration;
+    if (!$('durations').children.length) {
+      $('durations').append(...DURS.map((d) => S.el('button', { type: 'button', value: String(d), text: String(d), 'aria-label': `${d} минут`,
+        onclick: () => { S.saveSettings({ ...S.settings(), duration: d }); render(); } })));
+    }
+    for (const b of $('durations').children) b.setAttribute('aria-pressed', String(Number(b.value) === now));
+
+    const days = freeDays();
+    const keys = [...days.keys()];
+    if (!keys.length) {
+      $('cal').replaceChildren(); $('wd').replaceChildren(); $('month').textContent = '';
+      $('prev').disabled = $('next').disabled = true;
+      $('dayTitle').textContent = 'Время';
+      $('times').replaceChildren(S.el('p', { class: 'empty', text: 'Свободного времени нет. Открой «Часы» и включи рабочие дни.' }));
       return;
     }
+    if (!pickedDay || !days.has(pickedDay)) pickedDay = keys[0];
+    if (!shownMonth) shownMonth = pickedDay.slice(0, 7);
+    const months = [...new Set(keys.map((k) => k.slice(0, 7)))];
+    const mi = months.indexOf(shownMonth);
+    $('prev').disabled = mi <= 0;
+    $('next').disabled = mi < 0 || mi >= months.length - 1;
+    const [y, m] = shownMonth.split('-').map(Number);
+    $('month').textContent = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 15)).replace(' г.', '');
+    if (!$('wd').children.length) $('wd').append(...Array.from({ length: 7 }, (_, i) => S.el('span', { text: new Intl.DateTimeFormat('ru', { weekday: 'short' }).format(new Date(2026, 0, 5 + i)).replace('.', '') })));
+    const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, count = new Date(y, m, 0).getDate();
+    const cells = Array.from({ length: lead }, () => S.el('span', { 'aria-hidden': 'true' }));
+    for (let d = 1; d <= count; d++) {
+      const key = `${shownMonth}-${String(d).padStart(2, '0')}`;
+      cells.push(days.has(key)
+        ? S.el('button', { type: 'button', 'aria-pressed': String(key === pickedDay), 'aria-label': S.dayLabel(key), text: String(d), onclick: () => { pickedDay = key; drawPage(); const b = $('cal').querySelector('[aria-pressed="true"]'); if (b) b.focus(); } })
+        : S.el('span', { text: String(d), 'aria-hidden': 'true' }));
+    }
+    $('cal').replaceChildren(...cells);
+    $('dayTitle').textContent = new Intl.DateTimeFormat('ru', { weekday: 'long', day: 'numeric', month: 'long' }).format(S.keyDate(pickedDay));
+    $('times').replaceChildren(...days.get(pickedDay).map((t) => S.el('div', { class: 't', text: S.fromMin(t), style: 'display: flex; align-items: center; justify-content: center' })));
+  }
+  $('prev').onclick = () => { const ks = [...freeDays().keys()]; const ms = [...new Set(ks.map((k) => k.slice(0, 7)))]; shownMonth = ms[Math.max(0, ms.indexOf(shownMonth) - 1)]; pickedDay = ks.find((k) => k.startsWith(shownMonth)); drawPage(); };
+  $('next').onclick = () => { const ks = [...freeDays().keys()]; const ms = [...new Set(ks.map((k) => k.slice(0, 7)))]; shownMonth = ms[Math.min(ms.length - 1, ms.indexOf(shownMonth) + 1)]; pickedDay = ks.find((k) => k.startsWith(shownMonth)); drawPage(); };
+
+  // ---- the owner's week ----
+  function drawWeek() {
+    const cfg = grid(), mine = S.busy(), all = S.allBusy(), now = new Date();
+    const keys = Array.from({ length: 7 }, (_, i) => S.addDays(S.dayKey(now), i));
+    const on = keys.map((k) => cfg.days[S.keyDate(k).getDay()]).filter((d) => d && d.on && S.toMin(d.to) > S.toMin(d.from));
+    let lo = on.length ? Math.min(...on.map((d) => S.toMin(d.from))) : 9 * 60, hi = on.length ? Math.max(...on.map((d) => S.toMin(d.to))) : 18 * 60;
+    lo = Math.floor(lo / 60) * 60; hi = Math.max(Math.ceil(hi / 60) * 60, lo + 60);
+    const pct = (v) => `${((Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * 100}%`;
+    const width = (a, b) => `${((Math.min(b, hi) - Math.max(a, lo)) / (hi - lo)) * 100}%`;
+    const ticks = [];
+    for (let h = lo; h <= hi; h += (hi - lo > 10 * 60 ? 180 : 120)) ticks.push(S.el('span', { style: `left: ${pct(h)}`, text: S.fromMin(h) }));
+    $('ticks').replaceChildren(...ticks);
+    const booked = S.bookings().filter((b) => !b.cancelled);
+    $('week').replaceChildren(...keys.map((key, i) => {
+      const day = cfg.days[S.keyDate(key).getDay()];
+      const label = S.el('div', { class: 'd' }, S.el('b', { text: i === 0 ? 'сегодня' : shortDay(key) }), ` ${dayNum(key)}`);
+      if (!day || !day.on || S.toMin(day.to) <= S.toMin(day.from)) return S.el('div', { class: 'wrow' }, label, S.el('div', { class: 'track off' }));
+      const segs = [];
+      const free = S.freeStarts(key, cfg, all, now);
+      let a = null, b = null;
+      for (const v of free) {
+        if (a !== null && v <= b) { b = Math.max(b, v + cfg.duration); continue; }
+        if (a !== null) segs.push(['free', a, b]);
+        a = v; b = v + cfg.duration;
+      }
+      if (a !== null) segs.push(['free', a, b]);
+      for (const [x, y] of S.busyOn(key, mine)) segs.push(['busy', x, y]);
+      for (const bk of booked) {
+        const st = new Date(bk.start), en = new Date(bk.end);
+        if (S.dayKey(st) !== key) continue;
+        segs.push(['booked', st.getHours() * 60 + st.getMinutes(), S.dayKey(en) === key ? en.getHours() * 60 + en.getMinutes() : 24 * 60, String(bk.name || 'Гость')]);
+      }
+      return S.el('div', { class: 'wrow' }, label,
+        S.el('div', { class: 'track', role: 'img', 'aria-label': `${S.dayLabel(key)}: свободно ${free.length}, броней ${segs.filter((s) => s[0] === 'booked').length}` },
+          segs.filter(([, x, y]) => y > lo && x < hi).map(([kind, x, y, who]) => S.el('div', { class: `bar ${kind}`, style: `left: ${pct(x)}; width: ${width(x, y)}`, title: who ? `${who}, ${S.fromMin(x)}` : `${S.fromMin(x)} до ${S.fromMin(y)}`, text: who ? (who.trim().charAt(0).toUpperCase() || '•') : null }))));
+    }));
+  }
+
+  // ---- state ----
+  function render() {
+    const cal = S.calendar();
+    $('makeBtn').hidden = !!cal;
+    $('linkbar').hidden = !cal;
+    $('live').hidden = !cal;
+    $('setupMail').hidden = !!cal;
+    $('moved').hidden = !S.oldCalendar() || !!cal;
+    $('topText').textContent = cal ? 'Ссылка работает. Имя, тему и длину можно менять прямо на странице, гость увидит сразу.' : 'Так её увидит гость. Имя, тему и длину меняй прямо на ней.';
+    drawPage();
+    if (!cal) return;
     drawWeek();
-    $('durNow').textContent = `${S.settings().duration} мин`;
-    $('url').textContent = cal.link;
+    $('url').textContent = cal.link.replace(/^https:\/\//, '');
     $('openLink').href = cal.link;
-    const p = S.profile();
-    if (document.activeElement !== $('name2')) $('name2').value = p.name;
-    if (document.activeElement !== $('title2')) $('title2').value = p.title;
+
     const mail = S.mail();
-    if (document.activeElement !== $('ownerEmail2')) $('ownerEmail2').value = mail ? mail.email : S.read('owner', {}).email || '';
-    // Sending may be off for a while (the domain is not set up yet): say it calmly, never as an error.
-    // An address saved before confirmation existed never got the email: ask to save it again.
+    if (document.activeElement !== $('ownerEmail')) $('ownerEmail').value = mail ? mail.email : S.read('owner', {}).email || '';
     const needsResave = !!mail && !!mail.email && !mail.verified && mail.confirmSent === false;
     const mailText = !mail ? ''
-      : needsResave ? `Сохрани email ещё раз, чтобы на ${mail.email} пришло письмо для подтверждения: без него письма о бронях не приходят.`
-      : mail.state === 'off' ? 'Письма о бронях не приходят: email не указан. Его можно добавить ниже, в «Имя, тема, длина и почта».'
-      : mail.state === 'waiting' ? (mail.verified
-        ? 'Письма пока не отправляются. Брони всё равно приходят сюда.'
-        : `Письма пока не отправляются. Когда заработают, на ${mail.email} придёт письмо со ссылкой: подтверди адрес, и начнут приходить письма о бронях.`)
-      : mail.state === 'unconfirmed' ? `Подтверди адрес по ссылке из письма на ${mail.email}, тогда начнут приходить письма о бронях.`
+      : needsResave ? `Сохрани email ещё раз, чтобы на ${mail.email} пришло письмо для подтверждения.`
+      : mail.state === 'off' ? 'Письма о бронях выключены: email не указан.'
+      : mail.state === 'waiting' ? (mail.verified ? 'Письма пока не отправляются, брони приходят сюда.' : `Письма пока не отправляются. Потом на ${mail.email} придёт письмо для подтверждения.`)
+      : mail.state === 'unconfirmed' ? `Подтверди адрес по ссылке из письма на ${mail.email}.`
       : mail.state === 'ok' ? `Письма о бронях приходят на ${mail.email}.`
       : `Письма о новых бронях придут на ${mail.email}.`;
-    $('resendRow').hidden = !(mail && mail.email && !mail.verified);
-    $('resend').textContent = needsResave ? 'Сохранить email ещё раз' : 'Прислать письмо ещё раз';
+    $('resend').hidden = !(mail && mail.email && !mail.verified);
+    $('resend').textContent = needsResave ? 'Сохранить ещё раз' : 'Прислать письмо ещё раз';
     $('mailState').hidden = !mailText;
     $('mailState').textContent = mailText;
     $('mailState').className = !mail || mail.state === 'ok' ? '' : 'wait';
     const synced = S.read('synced', null);
-    $('sync').textContent = !synced ? 'Обновляю свободное время на ссылке…'
-      : synced.error ? `Ссылка не обновилась: ${synced.error}`
-      : `Ссылка работает. Свободных слотов: ${synced.slots}, обновлено в ${new Date(synced.at).toTimeString().slice(0, 5)}.`;
+    $('sync').textContent = !synced ? 'Обновляю свободное время…' : synced.error ? `Ссылка не обновилась: ${synced.error}` : `Свободных слотов на ссылке: ${synced.slots}`;
     $('sync').className = !synced ? 'wait' : synced.error ? 'bad' : '';
 
     const seen = S.read('seen', []);
@@ -246,7 +342,7 @@
           extra ? S.el('span', { class: 'when', text: extra }) : null,
           b.note ? S.el('span', { class: 'when', text: `«${b.note}»` }) : null),
         b.cancelled ? null : S.el('div', { class: 'row' },
-          b.email ? S.el('a', { class: 'quiet', href: `mailto:${encodeURIComponent(b.email).replace('%40', '@')}`, target: '_blank', rel: 'noopener', text: 'Написать' }) : null,
+          b.email ? S.el('a', { class: 'quiet', style: 'height: 32px; padding: 0 12px; border-radius: 8px', href: `mailto:${encodeURIComponent(b.email).replace('%40', '@')}`, target: '_blank', rel: 'noopener', text: 'Написать' }) : null,
           S.el('button', { class: 'quiet', type: 'button', text: 'Отменить', onclick: (ev) => cancel(b, ev.currentTarget) })));
     }));
   }
@@ -272,134 +368,39 @@
       const fresh = list.filter((b) => !before.has(b.id) && !b.cancelled);
       if (fresh.length && before.size) S.toast(fresh.length === 1 ? `Новая бронь: ${fresh[0].name}` : `Новых броней: ${fresh.length}`);
       render();
-      // what the person has now seen stops being new a little later
       setTimeout(() => { S.write('seen', S.bookings().map((b) => b.id)); }, 8000);
     } catch (e) {
       if (!quiet) { $('pullProblem').hidden = false; $('pullProblem').textContent = `Брони не загрузились: ${e.message}`; }
     }
   }
 
-  // Pictures: the guest's view before the link exists, the owner's week after.
-  const DURS = [15, 30, 45, 60];
-  function drawDurations() {
-    const now = S.settings().duration;
-    for (const box of [$('durations'), $('durations2')]) {
-      if (!box.children.length) {
-        box.append(...DURS.map((d) => S.el('button', { class: 'chip-btn', type: 'button', value: String(d), text: `${d} мин`,
-          onclick: () => { S.saveSettings({ ...S.settings(), duration: d }); render(); } })));
-      }
-      for (const b of box.children) b.setAttribute('aria-pressed', String(Number(b.value) === now));
-    }
-  }
-
-  const shortDay = (key) => new Intl.DateTimeFormat('ru', { weekday: 'short' }).format(S.keyDate(key)).replace('.', '');
-  const dayNum = (key) => String(S.keyDate(key).getDate());
-
-  function drawPreview() {
-    const name = $('name').value.trim(), title = $('title').value.trim();
-    const cfg = { ...S.settings(), grid: true, tz: S.ownZone() }, busy = S.allBusy(), now = new Date();
-    $('pvName').textContent = name || 'Твоё имя';
-    $('pvName').className = 'pv-name' + (name ? '' : ' placeholder');
-    $('pvSub').textContent = title ? `Запись на встречу · ${title}` : 'Запись на встречу';
-    $('pvTags').replaceChildren(S.el('span', { class: 'tag', text: `◷ ${cfg.duration} мин` }), S.el('span', { class: 'tag', text: `◎ ${S.ownZone().replace(/_/g, ' ')}` }));
-    const days = [];
-    for (let i = 0; i < 21 && days.length < 5; i++) {
-      const key = S.addDays(S.dayKey(now), i);
-      const free = S.freeStarts(key, cfg, busy, now);
-      if (free.length) days.push([key, free]);
-    }
-    if (!days.length) {
-      $('pvDays').replaceChildren(S.el('p', { class: 'pv-none', style: 'grid-column: 1 / -1', text: 'Свободного времени нет. Открой «Часы» и включи рабочие дни.' }));
-      return;
-    }
-    $('pvDays').replaceChildren(...days.map(([key, free]) => S.el('div', { class: 'pv-day' },
-      S.el('b', {}, shortDay(key), S.el('span', { text: dayNum(key) })),
-      free.slice(0, 4).map((m) => S.el('div', { class: 'pv-slot', text: S.fromMin(m) })),
-      free.length > 4 ? S.el('div', { class: 'pv-more', text: `ещё ${free.length - 4}` }) : null)));
-  }
-
-  function drawWeek() {
-    const cfg = { ...S.settings(), grid: true, tz: S.ownZone() }, mine = S.busy(), all = S.allBusy(), now = new Date();
-    const keys = Array.from({ length: 7 }, (_, i) => S.addDays(S.dayKey(now), i));
-    const on = keys.map((k) => cfg.days[S.keyDate(k).getDay()]).filter((d) => d && d.on && S.toMin(d.to) > S.toMin(d.from));
-    let lo = on.length ? Math.min(...on.map((d) => S.toMin(d.from))) : 9 * 60, hi = on.length ? Math.max(...on.map((d) => S.toMin(d.to))) : 18 * 60;
-    lo = Math.floor(lo / 60) * 60; hi = Math.max(Math.ceil(hi / 60) * 60, lo + 60);
-    const pct = (m) => `${((Math.min(Math.max(m, lo), hi) - lo) / (hi - lo)) * 100}%`;
-    const width = (a, b) => `${((Math.min(b, hi) - Math.max(a, lo)) / (hi - lo)) * 100}%`;
-    const ticks = [];
-    for (let h = lo; h <= hi; h += (hi - lo > 10 * 60 ? 180 : 120)) ticks.push(S.el('span', { style: `left: ${pct(h)}`, text: S.fromMin(h) }));
-    $('ticks').replaceChildren(...ticks);
-    const booked = S.bookings().filter((b) => !b.cancelled);
-    $('week').replaceChildren(...keys.map((key, i) => {
-      const day = cfg.days[S.keyDate(key).getDay()];
-      const label = S.el('div', { class: 'd' }, S.el('b', { text: i === 0 ? 'сегодня' : shortDay(key) }), ` ${dayNum(key)}`);
-      if (!day || !day.on || S.toMin(day.to) <= S.toMin(day.from)) return S.el('div', { class: 'wrow' }, label, S.el('div', { class: 'track off' }), S.el('span', { class: 'n' }));
-      const segs = [];
-      // free time: merge the offered starts into stretches
-      const free = S.freeStarts(key, cfg, all, now);
-      let a = null, b = null;
-      for (const m of free) {
-        if (a !== null && m <= b) { b = Math.max(b, m + cfg.duration); continue; }
-        if (a !== null) segs.push(['free', a, b]);
-        a = m; b = m + cfg.duration;
-      }
-      if (a !== null) segs.push(['free', a, b]);
-      for (const [x, y] of S.busyOn(key, mine)) segs.push(['busy', x, y]);
-      for (const bk of booked) {
-        const st = new Date(bk.start), en = new Date(bk.end);
-        if (S.dayKey(st) !== key) continue;
-        const a0 = st.getHours() * 60 + st.getMinutes();
-        const b0 = S.dayKey(en) === key ? en.getHours() * 60 + en.getMinutes() : 24 * 60;
-        segs.push(['booked', a0, b0, String(bk.name || 'Гость')]);
-      }
-      const track = S.el('div', { class: 'track', role: 'img', 'aria-label': `${S.dayLabel(key)}: свободно ${free.length}, броней ${segs.filter((s) => s[0] === 'booked').length}` },
-        segs.filter(([, x, y]) => y > lo && x < hi).map(([kind, x, y, who]) => S.el('div', { class: `seg ${kind}`, style: `left: ${pct(x)}; width: ${width(x, y)}`, title: who ? `${who}, ${S.fromMin(x)}` : `${S.fromMin(x)} до ${S.fromMin(y)}`, text: who ? (who.trim().charAt(0).toUpperCase() || '•') : null })));
-      return S.el('div', { class: 'wrow' }, label, track, S.el('span', { class: 'n', text: free.length ? `${free.length} своб.` : 'нет' }));
-    }));
-  }
-
-  // The LogiShell account knows the person's email: offer it, never force it.
-  (async () => {
-    try {
-      const me = await window.logishell.id.whoami();
-      if (me && me.signedIn && me.email && !$('ownerEmail').value) $('ownerEmail').value = me.email;
-    } catch {}
-  })();
-  $('name').addEventListener('input', drawPreview);
-  $('title').addEventListener('input', drawPreview);
-  $('toHours').onclick = () => S.open('hours');
-
-  $('make').onsubmit = async (ev) => {
-    ev.preventDefault();
+  // ---- actions ----
+  const problem = (text) => { $('makeProblem').hidden = !text; $('makeProblem').textContent = text || ''; };
+  $('makeBtn').onclick = async () => {
     const name = $('name').value.trim();
-    const ownerEmail = $('ownerEmail').value.trim();
-    if (ownerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) { $('makeProblem').hidden = false; $('makeProblem').textContent = 'Проверь email или оставь поле пустым.'; $('ownerEmail').focus(); return; }
-    if (!name) { $('makeProblem').hidden = false; $('makeProblem').textContent = 'Напиши имя, его увидят на странице.'; $('name').focus(); return; }
-    $('makeProblem').hidden = true;
-    $('makeBtn').disabled = true; $('makeBtn').textContent = 'Делаю…';
+    const ownerEmail = $('ownerEmailNew').value.trim();
+    if (!name) { problem('Напиши имя на странице, его увидит гость.'); $('name').focus(); return; }
+    if (ownerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) { problem('Проверь email или оставь поле пустым.'); $('ownerEmailNew').focus(); return; }
+    problem('');
+    $('makeBtn').disabled = true; $('makeBtn').textContent = 'Публикую…';
     S.write('profile', { name, title: $('title').value.trim() });
     try {
       const made = await S.createCalendar(ownerEmail);
       refresh(true);
       S.pullMail().then(render).catch(() => {});
-      if (made.emailError) {
-        $('emailProblem').hidden = false;
-        $('emailProblem').textContent = `${made.emailError} Ссылка работает, email пока не сохранён.`;
-        $('emailProblem').closest('details').open = true;
-      }
+      if (made.emailError) { $('emailProblem').hidden = false; $('emailProblem').textContent = `${made.emailError} Ссылка работает, email пока не сохранён.`; }
       render();
-      S.toast('Ссылка готова');
+      S.toast('Ссылка опубликована');
       $('copy').focus();
-    } catch (e) {
-      $('makeProblem').hidden = false; $('makeProblem').textContent = `Не получилось: ${e.message}`;
-    }
-    $('makeBtn').disabled = false; $('makeBtn').textContent = 'Сделать ссылку';
+    } catch (e) { problem(`Не получилось: ${e.message}`); }
+    $('makeBtn').disabled = false; $('makeBtn').textContent = 'Опубликовать ссылку';
   };
-  const saveProfile = () => S.saveProfile({ name: $('name2').value.trim() || S.profile().name, title: $('title2').value.trim() });
-  $('name2').onchange = saveProfile;
-  $('title2').onchange = saveProfile;
-  $('ownerEmail2').onchange = async () => {
-    const v = $('ownerEmail2').value.trim();
+  $('name').addEventListener('input', () => { problem(''); drawPage(); });
+  const saveProfile = () => { if (S.calendar()) S.saveProfile({ name: $('name').value.trim() || S.profile().name, title: $('title').value.trim() }); };
+  $('name').onchange = saveProfile;
+  $('title').onchange = saveProfile;
+  $('ownerEmail').onchange = async () => {
+    const v = $('ownerEmail').value.trim();
     $('emailProblem').hidden = true;
     try { await S.saveOwnerEmail(v); render(); S.toast(v ? 'Сохранил. Подтверди адрес по ссылке из письма.' : 'Письма выключены'); }
     catch (e) { $('emailProblem').hidden = false; $('emailProblem').textContent = e.message; }
@@ -407,17 +408,30 @@
   $('resend').onclick = async () => {
     const mail = S.mail();
     if (!mail || !mail.email) return;
-    $('resend').disabled = true;
-    $('emailProblem').hidden = true;
+    $('resend').disabled = true; $('emailProblem').hidden = true;
     try { await S.saveOwnerEmail(mail.email); render(); S.toast('Письмо для подтверждения отправлено.'); }
-    catch (e) { $('emailProblem').hidden = false; $('emailProblem').textContent = e.message; $('emailProblem').closest('details').open = true; }
+    catch (e) { $('emailProblem').hidden = false; $('emailProblem').textContent = e.message; }
     $('resend').disabled = false;
   };
   $('copy').onclick = () => S.copy(S.calendar().link);
   $('refresh').onclick = () => refresh(false);
+  $('toHours').onclick = () => S.open('hours');
+
+  // The LogiShell account knows the person's email: offer it, never force it.
+  async function offerEmail() {
+    try {
+      if (window.logishell && window.logishell.hello) await window.logishell.hello();
+      const me = await window.logishell.id.whoami();
+      if (!me || !me.signedIn || !me.email) return;
+      if (!$('ownerEmailNew').value) $('ownerEmailNew').value = me.email;
+      if (!$('name').value && !S.profile().name) { const guess = me.email.split('@')[0].split(/[._+-]/)[0]; if (guess) { $('name').value = guess.charAt(0).toUpperCase() + guess.slice(1); drawPage(); } }
+    } catch {}
+  }
 
   S.onChange(render);
   render();
+  offerEmail();
+  addEventListener('focus', offerEmail, { once: true });
   if (S.calendar()) { S.push().then(render); refresh(true); }
   setInterval(() => refresh(true), 60 * 1000);
   addEventListener('focus', () => refresh(true));
